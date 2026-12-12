@@ -22,6 +22,9 @@ Package.resolved
 # Logs
 *.log
 
+# Local project notes
+docs/
+
 # Secrets and local databases
 .env
 .env.*
