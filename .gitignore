@@ -1,12 +1,19 @@
-# Xcode
+# Xcode build products
 DerivedData/
+build/
+*.dSYM
 *.xcuserstate
 *.xcuserdata/
 *.xccheckout
 *.xcscmblueprint
+xcdebugger/
+**/xcuserdata/
+**/*.xcuserdatad/
+**/xcdebugger/
 
 # Swift Package Manager
 .build/
+.swiftpm/
 Package.resolved
 
 # macOS
@@ -15,9 +22,10 @@ Package.resolved
 # Logs
 *.log
 
-# Xcode debugger & schemes
-xcdebugger/
-*.xcscheme
-**/xcuserdata/
-**/*.xcuserdatad/
-**/xcdebugger/
+# Secrets and local databases
+.env
+.env.*
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal

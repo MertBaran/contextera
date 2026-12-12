@@ -11,6 +11,24 @@
 		18A9F9EA2EEEE40E00341994 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9F9E32EEEE0CC00341994 /* AppModel.swift */; };
 		18A9F9EB2EEEE41400341994 /* FolderScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9F9E22EEEE0B400341994 /* FolderScanner.swift */; };
 		18A9F9EC2EEEE41900341994 /* Domain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9F9E12EEEE08E00341994 /* Domain.swift */; };
+		18A9FA012F00000100341994 /* AssetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA002F00000100341994 /* AssetStore.swift */; };
+		18A9FA032F00000100341994 /* AssetStore+Contexts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA022F00000100341994 /* AssetStore+Contexts.swift */; };
+		18A9FA0B2F00000100341994 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA0A2F00000100341994 /* FileWatcher.swift */; };
+		18A9FA132F00000100341994 /* WorkspaceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA122F00000100341994 /* WorkspaceEngine.swift */; };
+		18A9FA0D2F00000100341994 /* AssetStore+Workspaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA0C2F00000100341994 /* AssetStore+Workspaces.swift */; };
+		18A9FA052F00000100341994 /* ContextViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA042F00000100341994 /* ContextViews.swift */; };
+		18A9FA072F00000100341994 /* ManageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA062F00000100341994 /* ManageViews.swift */; };
+		18A9FA092F00000100341994 /* GraphView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA082F00000100341994 /* GraphView.swift */; };
+		18A9FA0F2F00000100341994 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA0E2F00000100341994 /* Theme.swift */; };
+		18A9FA152F00000100341994 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA142F00000100341994 /* L10n.swift */; };
+		18A9FA172F00000100341994 /* FeatureModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA162F00000100341994 /* FeatureModel.swift */; };
+		18A9FA192F00000100341994 /* AssetStore+Features.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA182F00000100341994 /* AssetStore+Features.swift */; };
+		18A9FA1B2F00000100341994 /* FeatureCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA1A2F00000100341994 /* FeatureCatalog.swift */; };
+		18A9FA1D2F00000100341994 /* FeatureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA1C2F00000100341994 /* FeatureViews.swift */; };
+		18A9FA1F2F00000100341994 /* FormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA1E2F00000100341994 /* FormView.swift */; };
+		18A9FA212F00000100341994 /* AssetStore+Collections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA202F00000100341994 /* AssetStore+Collections.swift */; };
+		18A9FA232F00000100341994 /* StructureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA222F00000100341994 /* StructureViews.swift */; };
+		18A9FA112F00000100341994 /* FileTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA102F00000100341994 /* FileTable.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,6 +56,24 @@
 		18A9F9E22EEEE0B400341994 /* FolderScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderScanner.swift; sourceTree = "<group>"; };
 		18A9F9E32EEEE0CC00341994 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		18A9F9E42EEEE1DA00341994 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		18A9FA002F00000100341994 /* AssetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetStore.swift; sourceTree = "<group>"; };
+		18A9FA022F00000100341994 /* AssetStore+Contexts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AssetStore+Contexts.swift"; sourceTree = "<group>"; };
+		18A9FA0A2F00000100341994 /* FileWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileWatcher.swift; sourceTree = "<group>"; };
+		18A9FA122F00000100341994 /* WorkspaceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceEngine.swift; sourceTree = "<group>"; };
+		18A9FA0C2F00000100341994 /* AssetStore+Workspaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AssetStore+Workspaces.swift"; sourceTree = "<group>"; };
+		18A9FA042F00000100341994 /* ContextViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextViews.swift; sourceTree = "<group>"; };
+		18A9FA062F00000100341994 /* ManageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManageViews.swift; sourceTree = "<group>"; };
+		18A9FA082F00000100341994 /* GraphView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphView.swift; sourceTree = "<group>"; };
+		18A9FA0E2F00000100341994 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		18A9FA142F00000100341994 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		18A9FA162F00000100341994 /* FeatureModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureModel.swift; sourceTree = "<group>"; };
+		18A9FA182F00000100341994 /* AssetStore+Features.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AssetStore+Features.swift"; sourceTree = "<group>"; };
+		18A9FA1A2F00000100341994 /* FeatureCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureCatalog.swift; sourceTree = "<group>"; };
+		18A9FA1C2F00000100341994 /* FeatureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureViews.swift; sourceTree = "<group>"; };
+		18A9FA1E2F00000100341994 /* FormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormView.swift; sourceTree = "<group>"; };
+		18A9FA202F00000100341994 /* AssetStore+Collections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AssetStore+Collections.swift"; sourceTree = "<group>"; };
+		18A9FA222F00000100341994 /* StructureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureViews.swift; sourceTree = "<group>"; };
+		18A9FA102F00000100341994 /* FileTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTable.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -112,6 +148,15 @@
 				18A9F9E32EEEE0CC00341994 /* AppModel.swift */,
 				18A9F9E22EEEE0B400341994 /* FolderScanner.swift */,
 				18A9F9E12EEEE08E00341994 /* Domain.swift */,
+				18A9FA002F00000100341994 /* AssetStore.swift */,
+				18A9FA022F00000100341994 /* AssetStore+Contexts.swift */,
+				18A9FA0C2F00000100341994 /* AssetStore+Workspaces.swift */,
+				18A9FA0A2F00000100341994 /* FileWatcher.swift */,
+				18A9FA122F00000100341994 /* WorkspaceEngine.swift */,
+				18A9FA162F00000100341994 /* FeatureModel.swift */,
+				18A9FA182F00000100341994 /* AssetStore+Features.swift */,
+				18A9FA1A2F00000100341994 /* FeatureCatalog.swift */,
+				18A9FA202F00000100341994 /* AssetStore+Collections.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -120,6 +165,15 @@
 			isa = PBXGroup;
 			children = (
 				18A9F9E42EEEE1DA00341994 /* ContentView.swift */,
+				18A9FA042F00000100341994 /* ContextViews.swift */,
+				18A9FA062F00000100341994 /* ManageViews.swift */,
+				18A9FA082F00000100341994 /* GraphView.swift */,
+				18A9FA0E2F00000100341994 /* Theme.swift */,
+				18A9FA142F00000100341994 /* L10n.swift */,
+				18A9FA1C2F00000100341994 /* FeatureViews.swift */,
+				18A9FA102F00000100341994 /* FileTable.swift */,
+				18A9FA1E2F00000100341994 /* FormView.swift */,
+				18A9FA222F00000100341994 /* StructureViews.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -279,6 +333,24 @@
 				18A9F9EB2EEEE41400341994 /* FolderScanner.swift in Sources */,
 				18A9F9EA2EEEE40E00341994 /* AppModel.swift in Sources */,
 				18A9F9EC2EEEE41900341994 /* Domain.swift in Sources */,
+				18A9FA012F00000100341994 /* AssetStore.swift in Sources */,
+				18A9FA032F00000100341994 /* AssetStore+Contexts.swift in Sources */,
+				18A9FA0D2F00000100341994 /* AssetStore+Workspaces.swift in Sources */,
+				18A9FA0B2F00000100341994 /* FileWatcher.swift in Sources */,
+				18A9FA132F00000100341994 /* WorkspaceEngine.swift in Sources */,
+				18A9FA052F00000100341994 /* ContextViews.swift in Sources */,
+				18A9FA072F00000100341994 /* ManageViews.swift in Sources */,
+				18A9FA092F00000100341994 /* GraphView.swift in Sources */,
+				18A9FA0F2F00000100341994 /* Theme.swift in Sources */,
+				18A9FA152F00000100341994 /* L10n.swift in Sources */,
+				18A9FA172F00000100341994 /* FeatureModel.swift in Sources */,
+				18A9FA192F00000100341994 /* AssetStore+Features.swift in Sources */,
+				18A9FA1B2F00000100341994 /* FeatureCatalog.swift in Sources */,
+				18A9FA1D2F00000100341994 /* FeatureViews.swift in Sources */,
+				18A9FA112F00000100341994 /* FileTable.swift in Sources */,
+				18A9FA1F2F00000100341994 /* FormView.swift in Sources */,
+				18A9FA212F00000100341994 /* AssetStore+Collections.swift in Sources */,
+				18A9FA232F00000100341994 /* StructureViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
