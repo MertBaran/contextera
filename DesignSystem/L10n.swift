@@ -8,6 +8,9 @@ enum L10n {
     }
 
     enum Key: String, CaseIterable {
+        case aboutApplication
+        case clearSearch
+        case forming, contextCreated, collectionCreated, changesSaved, connectionsSaved, identityTagline
         case somethingWentWrong, ok, cancel, add, create, delete, rename, remove, link
         case name, sameIfEmpty, otherLanguages
         case language, turkish, english, userSettings
@@ -111,7 +114,7 @@ enum L10n {
         case "bookmarkFailed":
             return language == .tr
                 ? "Yeniden başlatınca “\(detail)” klasörüne erişim kaybolabilir."
-                : "Contextera may lose access to this folder after a restart: \(detail)"
+                : "contextera may lose access to this folder after a restart: \(detail)"
         case "accessLost":
             return language == .tr
                 ? "Erişim kayboldu. Klasörü kaldırıp yeniden ekle. (\(detail))"
@@ -184,6 +187,11 @@ enum L10n {
     }
 
     private static let en: [Key: String] = [
+        .aboutApplication: "About contextera",
+        .clearSearch: "Clear search",
+        .forming: "Taking shape…", .contextCreated: "Context created", .collectionCreated: "Set created",
+        .changesSaved: "Changes saved", .connectionsSaved: "Connections saved",
+        .identityTagline: "Files. Ideas. Connections.",
         .somethingWentWrong: "Something went wrong", .ok: "OK", .cancel: "Cancel",
         .add: "Add", .create: "Create", .delete: "Delete", .rename: "Rename", .remove: "Remove", .link: "Link",
         .name: "Name", .sameIfEmpty: "Leave empty to use the same text", .otherLanguages: "Other languages",
@@ -193,7 +201,7 @@ enum L10n {
         .addWorkspace: "Add Workspace", .rescan: "Rescan", .renameWorkspace: "Rename…",
         .showInFinder: "Show in Finder", .removeWorkspace: "Remove Workspace…",
         .removeWorkspaceTitle: "Remove this workspace?",
-        .removeWorkspaceMessage: "Contextera stops watching the folder. Files stay where they are, and items linked to contexts keep their links.",
+        .removeWorkspaceMessage: "contextera stops watching the folder. Files stay where they are, and items linked to contexts keep their links.",
         .deleteContext: "Delete Context", .newContext: "New Context",
         .deleteSet: "Delete Set…", .deleteSetTitle: "Delete the set “%@”?",
         .deleteSetMessage: "Sets inside it move up. Files stay where they are.",
@@ -213,12 +221,12 @@ enum L10n {
         .estimating: "estimating…", .remaining: "%@ left", .syncing: "Syncing",
         .fewSeconds: "a few seconds", .aboutSeconds: "", .aboutMinutes: "", .aboutHours: "",
         .welcomeTitle: "Give your files a context",
-        .welcomeBody: "Add one or more folders as workspaces. Contextera keeps them indexed, and lets you tie any file, folder or app to the problems, needs and ideas it belongs to.",
+        .welcomeBody: "Add one or more folders as workspaces. contextera keeps them indexed, and lets you tie any file, folder or app to the problems, needs and ideas it belongs to.",
         .chooseFolderTitle: "Choose a folder",
         .chooseFolderBody: "Pick a root folder to start building your contextual filesystem.",
         .chooseFolderHint: "Use Add Workspace in the sidebar.",
         .addWorkspacePanel: "Add a workspace",
-        .addWorkspaceMessage: "Contextera indexes the folder and keeps it up to date. Files are never moved or changed. iCloud Drive and Google Drive folders can be chosen here.",
+        .addWorkspaceMessage: "contextera indexes the folder and keeps it up to date. Files are never moved or changed. iCloud Drive and Google Drive folders can be chosen here.",
         .addPanelButton: "Add",
         .linkToContexts: "Link to Contexts…", .info: "Info",
         .infoHelp: "Show contexts and metadata of the selected item",
@@ -303,6 +311,11 @@ enum L10n {
     ]
 
     private static let tr: [Key: String] = [
+        .aboutApplication: "contextera Hakkında",
+        .clearSearch: "Aramayı temizle",
+        .forming: "Şekilleniyor…", .contextCreated: "Bağlam oluşturuldu", .collectionCreated: "Küme oluşturuldu",
+        .changesSaved: "Değişiklikler kaydedildi", .connectionsSaved: "Bağlantılar kaydedildi",
+        .identityTagline: "Dosyalar. Fikirler. Bağlantılar.",
         .somethingWentWrong: "Bir şeyler ters gitti", .ok: "Tamam", .cancel: "Vazgeç",
         .add: "Ekle", .create: "Oluştur", .delete: "Sil", .rename: "Yeniden adlandır", .remove: "Kaldır", .link: "Bağla",
         .name: "Ad", .sameIfEmpty: "Boş bırakırsan aynı metin kullanılır", .otherLanguages: "Diğer diller",
@@ -312,7 +325,7 @@ enum L10n {
         .addWorkspace: "Çalışma alanı ekle", .rescan: "Yeniden tara", .renameWorkspace: "Yeniden adlandır…",
         .showInFinder: "Finder’da göster", .removeWorkspace: "Çalışma alanını kaldır…",
         .removeWorkspaceTitle: "Bu çalışma alanı kaldırılsın mı?",
-        .removeWorkspaceMessage: "Contextera klasörü izlemeyi bırakır. Dosyalar yerinde kalır; bağlamlara bağlı öğelerin bağları durur.",
+        .removeWorkspaceMessage: "contextera klasörü izlemeyi bırakır. Dosyalar yerinde kalır; bağlamlara bağlı öğelerin bağları durur.",
         .deleteContext: "Bağlamı sil", .newContext: "Yeni bağlam",
         .deleteSet: "Kümeyi sil…", .deleteSetTitle: "“%@” kümesi silinsin mi?",
         .deleteSetMessage: "İçindeki kümeler bir üste çıkar. Dosyalar yerinde kalır.",
@@ -332,12 +345,12 @@ enum L10n {
         .estimating: "süre hesaplanıyor…", .remaining: "%@ kaldı", .syncing: "Eşitleniyor",
         .fewSeconds: "birkaç saniye", .aboutSeconds: "", .aboutMinutes: "", .aboutHours: "",
         .welcomeTitle: "Dosyalarına bir bağlam ver",
-        .welcomeBody: "Bir veya daha fazla klasörü çalışma alanı yap. Contextera onları indeksler; istediğin dosyayı, klasörü veya uygulamayı ait olduğu sorun, ihtiyaç ve fikre bağlarsın.",
+        .welcomeBody: "Bir veya daha fazla klasörü çalışma alanı yap. contextera onları indeksler; istediğin dosyayı, klasörü veya uygulamayı ait olduğu sorun, ihtiyaç ve fikre bağlarsın.",
         .chooseFolderTitle: "Bir klasör seç",
         .chooseFolderBody: "Bağlamsal dosya sistemini kurmak için bir kök klasör seç.",
         .chooseFolderHint: "Kenar çubuğundan Çalışma alanı ekle.",
         .addWorkspacePanel: "Çalışma alanı ekle",
-        .addWorkspaceMessage: "Contextera klasörü indeksler ve güncel tutar. Dosyalar taşınmaz ve değiştirilmez. iCloud Drive ve Google Drive klasörleri de buradan seçilebilir.",
+        .addWorkspaceMessage: "contextera klasörü indeksler ve güncel tutar. Dosyalar taşınmaz ve değiştirilmez. iCloud Drive ve Google Drive klasörleri de buradan seçilebilir.",
         .addPanelButton: "Ekle",
         .linkToContexts: "Bağlamlara bağla…", .info: "Bilgi",
         .infoHelp: "Seçili öğenin bağlamlarını ve metadatasına bak",

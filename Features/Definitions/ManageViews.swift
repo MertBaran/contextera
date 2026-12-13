@@ -47,6 +47,7 @@ private struct KindsPane: View {
                             .tag(kind.id)
                     }
                 }
+                .nativeSelectionAppearance(selection: selection)
                 VStack(spacing: 6) {
                     TranslationField(model: model, label: model.t(.newKind), english: $newEnglish, turkish: $newTurkish, onSubmit: add)
                     Button(model.t(.add), action: add)

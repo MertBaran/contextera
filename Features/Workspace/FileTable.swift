@@ -126,6 +126,7 @@ struct FileTable<Menu: View>: View {
                 }
             }
         }
+        .nativeSelectionAppearance(selection: selection)
         .contextMenu(forSelectionType: String.self, menu: menu, primaryAction: onPrimary)
         .scrollContentBackground(.hidden)
         .alternatingRowBackgrounds(.disabled)

@@ -2,16 +2,19 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Contextera's design language: warm paper in light mode, graphite in dark mode, one violet accent.
+/// Neutral surfaces inherit the oil film's chromatic identity. Materials stay at the edges.
 /// Files speak sans; ideas (contexts) speak serif.
 enum Theme {
-    static let canvas = Color(light: 0xF6F5F2, dark: 0x141517)
-    static let sidebar = Color(light: 0xECEBE6, dark: 0x0E0F11)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x1B1C1F)
-    static let raised = Color(light: 0xF0EFEB, dark: 0x25262A)
-    static let hairline = Color(light: 0x000000, lightAlpha: 0.09, dark: 0xFFFFFF, darkAlpha: 0.08)
-    static let accent = Color(light: 0x5B4BDB, dark: 0xA193FF)
-    static let accentSoft = Color(light: 0x5B4BDB, lightAlpha: 0.12, dark: 0xA193FF, darkAlpha: 0.16)
+    static let canvas = CoreColors.canvas
+    static let sidebar = Color(light: 0xECEDEB, dark: 0x151618)
+    static let surface = CoreColors.surface
+    static let raised = CoreColors.raised
+    static let hairline = CoreColors.border.opacity(0.55)
+    static let accent = CoreColors.accent
+    static let accentSoft = CoreColors.selectedSurface
+    static let text = CoreColors.text
+    static let textSecondary = CoreColors.textSecondary
+    static let focusRing = CoreColors.focusRing
 
     static let radius: CGFloat = 12
     static let smallRadius: CGFloat = 7
@@ -184,15 +187,17 @@ struct SheetActions: View {
 struct PillSwitcher<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
+    let accessibilityTitle: (Value) -> String
     let label: (Value) -> Label<Text, Image>
     @Namespace private var namespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.self) { option in
                 let isSelected = option == selection
                 Button {
-                    withAnimation(.snappy(duration: 0.25)) { selection = option }
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { selection = option }
                 } label: {
                     label(option)
                         .labelStyle(.titleAndIcon)
@@ -206,6 +211,7 @@ struct PillSwitcher<Value: Hashable>: View {
                             if isSelected {
                                 Capsule()
                                     .fill(Theme.surface)
+                                    .overlay { IdentityBorder(shape: Capsule(), width: 1) }
                                     .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                                     .matchedGeometryEffect(id: "selection", in: namespace)
                             }
@@ -213,7 +219,12 @@ struct PillSwitcher<Value: Hashable>: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                .help(accessibilityTitle(option))
+                .accessibilityRepresentation {
+                    Button(accessibilityTitle(option)) { selection = option }
+                        .accessibilityIdentifier("app-view-\(String(describing: option))")
+                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                }
             }
         }
         .padding(3)
@@ -267,7 +278,7 @@ extension View {
         self
             .padding(padding)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.hairline))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.hairline, lineWidth: 0.75))
     }
 }
 

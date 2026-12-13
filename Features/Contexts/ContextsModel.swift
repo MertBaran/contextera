@@ -17,6 +17,7 @@ final class ContextsModel: ObservableObject {
     @Published private(set) var revision = 0
 
     var report: ((String) -> Void)?
+    var onCommit: (@MainActor (MutationFeedback.Kind) -> Void)?
     /// Context titles and relation labels are copied onto sets. The app model refreshes sets from here.
     var refreshCollections: (() async -> Void)?
 
@@ -61,7 +62,10 @@ final class ContextsModel: ObservableObject {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
         var created: ContextItem?
-        await perform { created = try await store.createContext(kindID: kindID, title: title, parentID: parentID) }
+        await perform {
+            created = try await store.createContext(kindID: kindID, title: title, parentID: parentID)
+            onCommit?(.contextCreated)
+        }
         await reload()
         return created
     }
@@ -70,7 +74,10 @@ final class ContextsModel: ObservableObject {
     func updateContext(_ item: ContextItem) async {
         let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        await perform { try await store.updateContext(id: item.id, title: title, statusID: item.status.id) }
+        await perform {
+            try await store.updateContext(id: item.id, title: title, statusID: item.status.id)
+            onCommit?(.saved)
+        }
         await reload()
         await refreshCollections?()
     }
@@ -88,6 +95,7 @@ final class ContextsModel: ObservableObject {
             for contextID in contextIDs {
                 try await store.link(assetIDs: assetIDs, to: contextID, role: roleID)
             }
+            if !assetIDs.isEmpty && !contextIDs.isEmpty { onCommit?(.connected) }
         }
         await reloadLinks()
     }
@@ -101,7 +109,10 @@ final class ContextsModel: ObservableObject {
     @MainActor
     func relate(_ sourceID: String, typeID: String, to targetID: String) async {
         guard sourceID != targetID else { return }
-        await perform { try await store.relate(sourceID, typeID: typeID, targetID) }
+        await perform {
+            try await store.relate(sourceID, typeID: typeID, targetID)
+            onCommit?(.connected)
+        }
         await reloadLinks()
     }
 
@@ -114,7 +125,10 @@ final class ContextsModel: ObservableObject {
     @MainActor
     func relateAssets(_ sourceID: String, typeID: String, to targetID: String, note: String = "") async {
         guard sourceID != targetID else { return }
-        await perform { try await store.relateAssets(sourceID, typeID: typeID, targetID, note: note) }
+        await perform {
+            try await store.relateAssets(sourceID, typeID: typeID, targetID, note: note)
+            onCommit?(.connected)
+        }
         await perform { assetRelationLabels = try await store.assetRelationLabels() }
         revision += 1
     }
@@ -125,7 +139,10 @@ final class ContextsModel: ObservableObject {
             report?("iconTooLarge")
             return
         }
-        await perform { try await store.setContextIcon(id: id, symbol: symbol, image: image) }
+        await perform {
+            try await store.setContextIcon(id: id, symbol: symbol, image: image)
+            onCommit?(.saved)
+        }
         await reload()
     }
 
@@ -255,7 +272,7 @@ final class ContextsModel: ObservableObject {
     }
 
     @MainActor
-    private func perform(_ body: () async throws -> Void) async {
+    private func perform(_ body: @MainActor () async throws -> Void) async {
         do { try await body() }
         catch { report?(String(describing: error)) }
     }

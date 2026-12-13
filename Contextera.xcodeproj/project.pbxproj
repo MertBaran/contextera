@@ -32,6 +32,30 @@
 		18A9FA362F00000100341994 /* ContextsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA352F00000100341994 /* ContextsModel.swift */; };
 		18A9FA382F00000100341994 /* CollectionsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA372F00000100341994 /* CollectionsModel.swift */; };
 		18A9FA112F00000100341994 /* FileTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA102F00000100341994 /* FileTable.swift */; };
+		CF1300000000000000000000 /* IridescentConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1200000000000000000000 /* IridescentConfiguration.swift */; };
+		CF1300000000000000000001 /* IridescentMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1200000000000000000001 /* IridescentMaterial.swift */; };
+		CF1300000000000000000002 /* IridescentModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1200000000000000000002 /* IridescentModifier.swift */; };
+		CF1300000000000000000003 /* ThinFilmIridescence.metal in Sources */ = {isa = PBXBuildFile; fileRef = CF1200000000000000000003 /* ThinFilmIridescence.metal */; };
+		CF1300000000000000000004 /* IridescentPlayground.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1200000000000000000004 /* IridescentPlayground.swift */; };
+		CF2300000000000000000000 /* MoltenGlassConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000000 /* MoltenGlassConfiguration.swift */; };
+		CF2300000000000000000001 /* MoltenGlassMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000001 /* MoltenGlassMaterial.swift */; };
+		CF2300000000000000000002 /* OpticalSurfaceConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000002 /* OpticalSurfaceConfiguration.swift */; };
+		CF2300000000000000000003 /* VerdantLivingConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000003 /* VerdantLivingConfiguration.swift */; };
+		CF2300000000000000000004 /* VerdantLivingMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000004 /* VerdantLivingMaterial.swift */; };
+		CF2300000000000000000005 /* OpticalMaterialModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000005 /* OpticalMaterialModifier.swift */; };
+		CF2300000000000000000006 /* MaterialInteractionSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000006 /* MaterialInteractionSample.swift */; };
+		CF2300000000000000000007 /* MaterialPlayground.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000007 /* MaterialPlayground.swift */; };
+		CF2300000000000000000008 /* MaterialPlaygroundSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000008 /* MaterialPlaygroundSettings.swift */; };
+		CF2300000000000000000009 /* MaterialSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2200000000000000000009 /* MaterialSamples.swift */; };
+		CF230000000000000000000B /* MoltenGlass.metal in Sources */ = {isa = PBXBuildFile; fileRef = CF220000000000000000000B /* MoltenGlass.metal */; };
+		CF230000000000000000000C /* VerdantLiving.metal in Sources */ = {isa = PBXBuildFile; fileRef = CF220000000000000000000C /* VerdantLiving.metal */; };
+		CF230000000000000000000D /* CoreColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF220000000000000000000D /* CoreColors.swift */; };
+		CF3300000000000000000000 /* MutationFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3200000000000000000000 /* MutationFeedback.swift */; };
+		CF3300000000000000000001 /* MaterialComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3200000000000000000001 /* MaterialComponents.swift */; };
+		CF3300000000000000000002 /* MutationFeedbackToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3200000000000000000002 /* MutationFeedbackToast.swift */; };
+		CF4300000000000000000000 /* ContexteraBrandGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4200000000000000000000 /* ContexteraBrandGeometry.swift */; };
+		CF4300000000000000000001 /* ContexteraLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4200000000000000000001 /* ContexteraLogo.swift */; };
+		CF5300000000000000000000 /* NativeSelectionAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5200000000000000000000 /* NativeSelectionAppearance.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -52,7 +76,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		18A9F9B42EEEDB0400341994 /* Contextera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Contextera.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		18A9F9B42EEEDB0400341994 /* Contextera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = contextera.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9F9C22EEEDB0600341994 /* ContexteraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ContexteraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9F9CC2EEEDB0600341994 /* ContexteraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ContexteraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		18A9F9E12EEEE08E00341994 /* Domain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domain.swift; sourceTree = "<group>"; };
@@ -80,6 +104,31 @@
 		18A9FA352F00000100341994 /* ContextsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextsModel.swift; sourceTree = "<group>"; };
 		18A9FA372F00000100341994 /* CollectionsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionsModel.swift; sourceTree = "<group>"; };
 		18A9FA102F00000100341994 /* FileTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTable.swift; sourceTree = "<group>"; };
+		CF1200000000000000000000 /* IridescentConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/Iridescent/IridescentConfiguration.swift; sourceTree = "<group>"; };
+		CF1200000000000000000001 /* IridescentMaterial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/Iridescent/IridescentMaterial.swift; sourceTree = "<group>"; };
+		CF1200000000000000000002 /* IridescentModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modifiers/IridescentModifier.swift; sourceTree = "<group>"; };
+		CF1200000000000000000003 /* ThinFilmIridescence.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders/ThinFilmIridescence.metal; sourceTree = "<group>"; };
+		CF1200000000000000000004 /* IridescentPlayground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews/IridescentPlayground.swift; sourceTree = "<group>"; };
+		CF2200000000000000000000 /* MoltenGlassConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/MoltenGlass/MoltenGlassConfiguration.swift; sourceTree = "<group>"; };
+		CF2200000000000000000001 /* MoltenGlassMaterial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/MoltenGlass/MoltenGlassMaterial.swift; sourceTree = "<group>"; };
+		CF2200000000000000000002 /* OpticalSurfaceConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/OpticalSurfaceConfiguration.swift; sourceTree = "<group>"; };
+		CF2200000000000000000003 /* VerdantLivingConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/VerdantLiving/VerdantLivingConfiguration.swift; sourceTree = "<group>"; };
+		CF2200000000000000000004 /* VerdantLivingMaterial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Materials/VerdantLiving/VerdantLivingMaterial.swift; sourceTree = "<group>"; };
+		CF2200000000000000000005 /* OpticalMaterialModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modifiers/OpticalMaterialModifier.swift; sourceTree = "<group>"; };
+		CF2200000000000000000006 /* MaterialInteractionSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews/MaterialPlayground/MaterialInteractionSample.swift; sourceTree = "<group>"; };
+		CF2200000000000000000007 /* MaterialPlayground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews/MaterialPlayground/MaterialPlayground.swift; sourceTree = "<group>"; };
+		CF2200000000000000000008 /* MaterialPlaygroundSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews/MaterialPlayground/MaterialPlaygroundSettings.swift; sourceTree = "<group>"; };
+		CF2200000000000000000009 /* MaterialSamples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews/MaterialPlayground/MaterialSamples.swift; sourceTree = "<group>"; };
+		CF220000000000000000000A /* OpticalMath.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Shaders/Common/OpticalMath.h; sourceTree = "<group>"; };
+		CF220000000000000000000B /* MoltenGlass.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders/MoltenGlass.metal; sourceTree = "<group>"; };
+		CF220000000000000000000C /* VerdantLiving.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders/VerdantLiving.metal; sourceTree = "<group>"; };
+		CF220000000000000000000D /* CoreColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens/Colors/CoreColors.swift; sourceTree = "<group>"; };
+		CF3200000000000000000000 /* MutationFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationFeedback.swift; sourceTree = "<group>"; };
+		CF3200000000000000000001 /* MaterialComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialComponents.swift; sourceTree = "<group>"; };
+		CF3200000000000000000002 /* MutationFeedbackToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationFeedbackToast.swift; sourceTree = "<group>"; };
+		CF4200000000000000000000 /* ContexteraBrandGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand/ContexteraBrandGeometry.swift; sourceTree = "<group>"; };
+		CF4200000000000000000001 /* ContexteraLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand/ContexteraLogo.swift; sourceTree = "<group>"; };
+		CF5200000000000000000000 /* NativeSelectionAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modifiers/NativeSelectionAppearance.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -171,6 +220,7 @@
 			isa = PBXGroup;
 			children = (
 				18A9F9E32EEEE0CC00341994 /* AppModel.swift */,
+				CF3200000000000000000000 /* MutationFeedback.swift */,
 			);
 			path = State;
 			sourceTree = "<group>";
@@ -252,6 +302,30 @@
 			children = (
 				18A9FA0E2F00000100341994 /* Theme.swift */,
 				18A9FA242F00000100341994 /* Components.swift */,
+				CF5200000000000000000000 /* NativeSelectionAppearance.swift */,
+				CF4200000000000000000001 /* ContexteraLogo.swift */,
+				CF4200000000000000000000 /* ContexteraBrandGeometry.swift */,
+				CF3200000000000000000002 /* MutationFeedbackToast.swift */,
+				CF3200000000000000000001 /* MaterialComponents.swift */,
+				CF2200000000000000000000 /* MoltenGlassConfiguration.swift */,
+				CF2200000000000000000001 /* MoltenGlassMaterial.swift */,
+				CF2200000000000000000002 /* OpticalSurfaceConfiguration.swift */,
+				CF2200000000000000000003 /* VerdantLivingConfiguration.swift */,
+				CF2200000000000000000004 /* VerdantLivingMaterial.swift */,
+				CF2200000000000000000005 /* OpticalMaterialModifier.swift */,
+				CF2200000000000000000006 /* MaterialInteractionSample.swift */,
+				CF2200000000000000000007 /* MaterialPlayground.swift */,
+				CF2200000000000000000008 /* MaterialPlaygroundSettings.swift */,
+				CF2200000000000000000009 /* MaterialSamples.swift */,
+				CF220000000000000000000A /* OpticalMath.h */,
+				CF220000000000000000000B /* MoltenGlass.metal */,
+				CF220000000000000000000C /* VerdantLiving.metal */,
+				CF220000000000000000000D /* CoreColors.swift */,
+				CF1200000000000000000000 /* IridescentConfiguration.swift */,
+				CF1200000000000000000001 /* IridescentMaterial.swift */,
+				CF1200000000000000000002 /* IridescentModifier.swift */,
+				CF1200000000000000000003 /* ThinFilmIridescence.metal */,
+				CF1200000000000000000004 /* IridescentPlayground.swift */,
 				18A9FA142F00000100341994 /* L10n.swift */,
 			);
 			path = DesignSystem;
@@ -466,6 +540,30 @@
 				18A9FA212F00000100341994 /* AssetStore+Collections.swift in Sources */,
 				18A9FA232F00000100341994 /* StructureViews.swift in Sources */,
 				18A9FA252F00000100341994 /* Components.swift in Sources */,
+				CF5300000000000000000000 /* NativeSelectionAppearance.swift in Sources */,
+				CF4300000000000000000001 /* ContexteraLogo.swift in Sources */,
+				CF4300000000000000000000 /* ContexteraBrandGeometry.swift in Sources */,
+				CF3300000000000000000002 /* MutationFeedbackToast.swift in Sources */,
+				CF3300000000000000000001 /* MaterialComponents.swift in Sources */,
+				CF3300000000000000000000 /* MutationFeedback.swift in Sources */,
+				CF2300000000000000000000 /* MoltenGlassConfiguration.swift in Sources */,
+				CF2300000000000000000001 /* MoltenGlassMaterial.swift in Sources */,
+				CF2300000000000000000002 /* OpticalSurfaceConfiguration.swift in Sources */,
+				CF2300000000000000000003 /* VerdantLivingConfiguration.swift in Sources */,
+				CF2300000000000000000004 /* VerdantLivingMaterial.swift in Sources */,
+				CF2300000000000000000005 /* OpticalMaterialModifier.swift in Sources */,
+				CF2300000000000000000006 /* MaterialInteractionSample.swift in Sources */,
+				CF2300000000000000000007 /* MaterialPlayground.swift in Sources */,
+				CF2300000000000000000008 /* MaterialPlaygroundSettings.swift in Sources */,
+				CF2300000000000000000009 /* MaterialSamples.swift in Sources */,
+				CF230000000000000000000B /* MoltenGlass.metal in Sources */,
+				CF230000000000000000000C /* VerdantLiving.metal in Sources */,
+				CF230000000000000000000D /* CoreColors.swift in Sources */,
+				CF1300000000000000000000 /* IridescentConfiguration.swift in Sources */,
+				CF1300000000000000000001 /* IridescentMaterial.swift in Sources */,
+				CF1300000000000000000002 /* IridescentModifier.swift in Sources */,
+				CF1300000000000000000003 /* ThinFilmIridescence.metal in Sources */,
+				CF1300000000000000000004 /* IridescentPlayground.swift in Sources */,
 				18A9FA362F00000100341994 /* ContextsModel.swift in Sources */,
 				18A9FA382F00000100341994 /* CollectionsModel.swift in Sources */,
 			);
@@ -627,7 +725,7 @@
 				CODE_SIGN_ENTITLEMENTS = Contextera/Contextera.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppInfo.plist;
@@ -638,7 +736,8 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = MertBaran.Contextera;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Contextera;
+				PRODUCT_NAME = contextera;
 				REGISTER_APP_GROUPS = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -653,7 +752,7 @@
 				CODE_SIGN_ENTITLEMENTS = Contextera/Contextera.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppInfo.plist;
@@ -664,7 +763,8 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = MertBaran.Contextera;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Contextera;
+				PRODUCT_NAME = contextera;
 				REGISTER_APP_GROUPS = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -676,7 +776,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.5;
 				MARKETING_VERSION = 1.0;
@@ -684,7 +784,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Contextera.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Contextera";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/contextera.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/contextera";
 			};
 			name = Debug;
 		};
@@ -693,7 +793,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.5;
 				MARKETING_VERSION = 1.0;
@@ -701,7 +801,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Contextera.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Contextera";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/contextera.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/contextera";
 			};
 			name = Release;
 		};
@@ -709,7 +809,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = MertBaran.ContexteraUITests;
@@ -724,7 +824,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = MertBaran.ContexteraUITests;

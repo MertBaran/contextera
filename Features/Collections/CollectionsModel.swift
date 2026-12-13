@@ -11,6 +11,7 @@ final class CollectionsModel: ObservableObject {
     @Published private(set) var revision = 0
 
     var report: ((String) -> Void)?
+    var onCommit: (@MainActor (MutationFeedback.Kind) -> Void)?
 
     private let store: AssetStore
 
@@ -43,14 +44,20 @@ final class CollectionsModel: ObservableObject {
     @MainActor
     func create(name: String, description: String, parentID: String? = nil) async -> CollectionItem? {
         var created: CollectionItem?
-        await perform { created = try await store.createCollection(name: name, description: description, parentID: parentID) }
+        await perform {
+            created = try await store.createCollection(name: name, description: description, parentID: parentID)
+            onCommit?(.collectionCreated)
+        }
         await reload()
         return created
     }
 
     @MainActor
     func update(_ item: CollectionItem) async {
-        await perform { try await store.updateCollection(id: item.id, name: item.name, description: item.description) }
+        await perform {
+            try await store.updateCollection(id: item.id, name: item.name, description: item.description)
+            onCommit?(.saved)
+        }
         await reload()
     }
 
@@ -63,7 +70,10 @@ final class CollectionsModel: ObservableObject {
     @MainActor
     func add(collectionID: String, contexts: [String], assets: [String]) async {
         guard !contexts.isEmpty || !assets.isEmpty else { return }
-        await perform { try await store.addCollectionMembers(collectionID: collectionID, contexts: contexts, assets: assets) }
+        await perform {
+            try await store.addCollectionMembers(collectionID: collectionID, contexts: contexts, assets: assets)
+            onCommit?(.connected)
+        }
         await reload()
     }
 
@@ -76,7 +86,10 @@ final class CollectionsModel: ObservableObject {
     @MainActor
     func relate(_ sourceID: String, typeID: String, to targetID: String) async {
         guard sourceID != targetID else { return }
-        await perform { try await store.relateCollections(sourceID, typeID: typeID, targetID) }
+        await perform {
+            try await store.relateCollections(sourceID, typeID: typeID, targetID)
+            onCommit?(.connected)
+        }
         await reload()
     }
 
@@ -86,12 +99,15 @@ final class CollectionsModel: ObservableObject {
             report?("iconTooLarge")
             return
         }
-        await perform { try await store.setCollectionIcon(id: id, symbol: symbol, image: image) }
+        await perform {
+            try await store.setCollectionIcon(id: id, symbol: symbol, image: image)
+            onCommit?(.saved)
+        }
         await reload()
     }
 
     @MainActor
-    private func perform(_ body: () async throws -> Void) async {
+    private func perform(_ body: @MainActor () async throws -> Void) async {
         do { try await body() }
         catch { report?(String(describing: error)) }
     }

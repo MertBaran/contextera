@@ -112,3 +112,34 @@ struct TranslationField: View {
         }
     }
 }
+
+/// A focused search field carries identity at its boundary; results stay visually quiet.
+struct MaterialSearchField: View {
+    var prompt: String
+    var clearLabel: String
+    @Binding var text: String
+    var onSubmit: () -> Void = {}
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain).focused($focused).onSubmit(onSubmit)
+            if !text.isEmpty {
+                Button { text = ""; focused = true } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
+                }
+                .buttonStyle(.plain).help(clearLabel).accessibilityLabel(clearLabel)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            if focused { IdentityBorder(shape: RoundedRectangle(cornerRadius: 8), width: 1.5) }
+            else { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline, lineWidth: 0.75) }
+        }
+        .onExitCommand { text = "" }
+    }
+}

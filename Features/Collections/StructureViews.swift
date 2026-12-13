@@ -102,12 +102,8 @@ struct StructureBrowser: View {
 
     private var header: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.idea(24, weight: .semibold))
-                if let subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-            }
+            IdentityHeading(eyebrow: contextID == nil ? model.t(.sets) : model.t(.context),
+                            title: title, subtitle: subtitle)
             Spacer()
             Button {
                 showingInfo.toggle()
@@ -118,12 +114,13 @@ struct StructureBrowser: View {
             .buttonStyle(.borderless)
             .help(model.t(.infoHelp))
         }
+        .identityHeader()
     }
 
     @ViewBuilder
     private var form: some View {
         if entries.isEmpty {
-            ContentUnavailableView(model.t(.structureEmpty), systemImage: "square.stack")
+            MaterialEmptyState(title: model.t(.structureEmpty))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
@@ -209,6 +206,7 @@ struct StructureBrowser: View {
             .customizationID("path")
             .defaultVisibility(.hidden)
         }
+        .nativeSelectionAppearance(selection: picked)
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let entry = entry(id) {
                 entryMenu(entry)
@@ -304,11 +302,7 @@ struct StructureBrowser: View {
         .padding(.vertical, 10)
         .frame(width: CardMetrics.width, height: CardMetrics.height, alignment: .leading)
         .clipped()
-        .background(selected ? Theme.accentSoft : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
-                .strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 1.5 : 1)
-        }
+        .materialCard(selected: selected)
         .contentShape(RoundedRectangle(cornerRadius: Theme.smallRadius))
         .onTapGesture {
             if NSApp.currentEvent?.clickCount == 2 {
@@ -319,6 +313,15 @@ struct StructureBrowser: View {
             }
         }
         .contextMenu { entryMenu(entry) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entryTitle(entry))
+        .accessibilityValue(entryFacts(entry, language: model.language))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            pick(entry.id)
+            if case .file = entry {} else { showingInfo = true }
+        }
+        .accessibilityAction(named: Text(model.t(.open))) { open(entry) }
     }
 
     @ViewBuilder
@@ -728,6 +731,12 @@ struct CollectionEditorSheet: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 380, minHeight: embedded ? 180 : 220)
+        .safeAreaInset(edge: .top) {
+            if !embedded {
+                IdentityHeading(eyebrow: model.t(.sets), title: existing?.name ?? model.t(.newSet))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+            }
+        }
         .sheet(isPresented: $pickingIcon) {
             if let existing {
                 IconPickerSheet(model: model, owner: IconOwner(kind: .collection, ownerID: existing.id))
@@ -866,9 +875,8 @@ struct RelateFileSheet: View {
             .formStyle(.grouped)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
-                TextField(model.t(.typeToSearch), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(runSearch)
+                MaterialSearchField(prompt: model.t(.typeToSearch), clearLabel: model.t(.clearSearch),
+                                    text: $query, onSubmit: runSearch)
                 Button(model.t(.searchFiles), action: runSearch)
                     .buttonStyle(.borderedProminent)
             }
@@ -888,6 +896,7 @@ struct RelateFileSheet: View {
                 }
                 .tag(node.id)
             }
+            .nativeSelectionAppearance(selection: chosenID)
             .frame(height: 220)
             .overlay {
                 if hits.isEmpty {
@@ -918,7 +927,7 @@ struct RelateFileSheet: View {
         .onChange(of: scope) { scopeID = nil; hits = []; didSearch = false }
         .onChange(of: scopeID) { runSearch() }
         .onChange(of: query) { runSearch() }
-        .onChange(of: chosenID) { id in
+        .onChange(of: chosenID) { _, id in
             if let id, let node = hits.first(where: { $0.id == id }) { chosen = node }
         }
     }

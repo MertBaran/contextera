@@ -39,6 +39,7 @@ final class AppModel: ObservableObject {
     let features: FeatureCatalog
     let contextState: ContextsModel
     let collectionState: CollectionsModel
+    let mutationFeedback = MutationFeedback()
     private var started = false
     /// Set once the user, or a saved choice, picks a language. System changes no longer replace it.
     private var languagePinned = false
@@ -53,6 +54,9 @@ final class AppModel: ObservableObject {
         features.report = report
         contextState.report = report
         collectionState.report = report
+        let feedback = mutationFeedback
+        contextState.onCommit = { feedback.confirm($0) }
+        collectionState.onCommit = { feedback.confirm($0) }
         contextState.refreshCollections = { [weak self] in await self?.collectionState.reload() }
         engine.onVisibleIndexChanged = { [weak self] in
             await self?.contextState.reloadFileFacts()
@@ -271,7 +275,9 @@ final class AppModel: ObservableObject {
     @MainActor
     @discardableResult
     func createContext(kindID: String, title: String, parentID: String? = nil, select: Bool = true) async -> ContextItem? {
+        let pending = mutationFeedback.begin()
         let created = await contextState.createContext(kindID: kindID, title: title, parentID: parentID)
+        mutationFeedback.dismiss(pending)
         if select, let created { sidebarSelection = .context(created.id) }
         return created
     }
@@ -367,7 +373,9 @@ final class AppModel: ObservableObject {
     @MainActor
     @discardableResult
     func createCollection(name: String, description: String, parentID: String? = nil, select: Bool = true) async -> CollectionItem? {
+        let pending = mutationFeedback.begin()
         let created = await collectionState.create(name: name, description: description, parentID: parentID)
+        mutationFeedback.dismiss(pending)
         if select, let created { sidebarSelection = .collection(created.id) }
         return created
     }
@@ -438,7 +446,10 @@ final class AppModel: ObservableObject {
     func setMetadata(_ owner: MetadataOwner, _ ownerID: String, key: String, value: String?) async {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
-        await perform { try await store.setMetadata(owner, ownerID, key: key, value: value) }
+        await perform {
+            try await store.setMetadata(owner, ownerID, key: key, value: value)
+            mutationFeedback.confirm(.saved)
+        }
     }
 
     /// Detail for a context that is not necessarily the one selected in the sidebar.

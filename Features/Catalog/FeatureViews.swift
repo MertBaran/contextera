@@ -18,6 +18,7 @@ struct FeaturesPane: View {
                             .tag(template.id)
                     }
                 }
+                .nativeSelectionAppearance(selection: selection)
                 .listStyle(.sidebar)
                 VStack(spacing: 6) {
                     TranslationField(model: model, label: model.t(.newTemplate), english: $newEnglish, turkish: $newTurkish, showsLabel: false, onSubmit: add)

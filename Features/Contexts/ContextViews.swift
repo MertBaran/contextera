@@ -15,6 +15,10 @@ struct NewContextSheet: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 380)
+        .safeAreaInset(edge: .top) {
+            IdentityHeading(eyebrow: L10n.text(.context, language), title: L10n.text(.newContext, language))
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+        }
         .safeAreaInset(edge: .bottom) {
             SheetActions(
                 cancelTitle: L10n.text(.cancel, language),

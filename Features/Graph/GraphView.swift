@@ -143,17 +143,25 @@ struct GraphView: View {
     private func canvas(_ graph: Graph) -> some View {
         Group {
             if graph.nodes.isEmpty {
-                ContentUnavailableView(
-                    model.t(.graphEmpty),
-                    systemImage: "circle.grid.2x2",
-                    description: Text(model.t(.graphEmptyDetail))
-                )
+                MaterialEmptyState(title: model.t(.graphEmpty), description: model.t(.graphEmptyDetail))
             } else {
                 GeometryReader { proxy in
                     let size = proxy.size
                     ZStack {
+                        GraphPaper()
                         Canvas { context, _ in
                             draw(graph.edges, in: &context, size: size)
+                        }
+                        if let selectedID {
+                            Path { path in
+                                for edge in graph.edges where edge.sourceID == selectedID || edge.targetID == selectedID {
+                                    path.move(to: point(edge.sourceID, in: size))
+                                    path.addLine(to: point(edge.targetID, in: size))
+                                }
+                            }
+                            .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .iridescent(.identityEdge)
+                            .allowsHitTesting(false).accessibilityHidden(true)
                         }
                         ForEach(graph.nodes) { node in
                             nodeView(node)
@@ -176,7 +184,8 @@ struct GraphView: View {
                 }
             }
         }
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
     }
 
     @ViewBuilder
@@ -256,9 +265,15 @@ struct GraphView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.background), in: Capsule())
-                .overlay(Capsule().strokeBorder(.tint, lineWidth: 1))
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .font(.callout.weight(.medium))
+                .background(isSelected ? Theme.accentSoft : Theme.surface, in: Capsule())
+                .overlay {
+                    if isSelected { IdentityBorder(shape: Capsule()) }
+                    else { Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75) }
+                }
+                .foregroundStyle(isSelected ? CoreColors.selectedText : Theme.text)
+                .shadow(color: .black.opacity(0.055), radius: 6, y: 3)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 .opacity(item.status.isClosed ? 0.55 : 1)
                 .frame(maxWidth: 200)
                 .help(String(format: model.t(.contextHelp), model.language.pick(en: item.kindName, tr: item.kindNameTR), model.language.pick(en: item.status.name, tr: item.status.nameTR)))
@@ -277,8 +292,9 @@ struct GraphView: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Theme.accent, in: Capsule())
-                            .foregroundStyle(.white)
+                            .background(Theme.raised, in: Capsule())
+                            .foregroundStyle(Theme.text)
+                            .overlay { Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5) }
                             .offset(x: 8, y: -8)
                     }
                 }
@@ -296,9 +312,15 @@ struct GraphView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.background), in: Capsule())
-                .overlay(Capsule().strokeBorder(.tint, lineWidth: 1))
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .font(.callout.weight(.medium))
+                .background(isSelected ? Theme.accentSoft : Theme.surface, in: Capsule())
+                .overlay {
+                    if isSelected { IdentityBorder(shape: Capsule()) }
+                    else { Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75) }
+                }
+                .foregroundStyle(isSelected ? CoreColors.selectedText : Theme.text)
+                .shadow(color: .black.opacity(0.055), radius: 6, y: 3)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 .frame(maxWidth: 200)
                 .onTapGesture {
                     if NSApp.currentEvent?.clickCount == 2 {
@@ -327,7 +349,9 @@ struct GraphView: View {
                     .lineLimit(1)
                     .strikethrough(asset.isMissing)
                     .padding(.horizontal, 4)
-                    .background(isSelected ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 3))
+                    .foregroundStyle(Theme.text)
+                    .background(isSelected ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay { if isSelected { IdentityBorder(shape: RoundedRectangle(cornerRadius: 4), width: 1) } }
             }
             .frame(maxWidth: 140)
             .help(asset.isMissing
@@ -382,8 +406,9 @@ struct GraphView: View {
             path.move(to: from)
             path.addLine(to: to)
 
-            let color: Color = edge.isRelation ? .accentColor : .secondary
-            context.stroke(path, with: .color(color.opacity(0.7)),
+            let connected = selectedID == edge.sourceID || selectedID == edge.targetID
+            let color: Color = edge.isRelation ? Theme.accent : Theme.textSecondary
+            context.stroke(path, with: .color(color.opacity(connected ? 0.85 : 0.35)),
                            style: StrokeStyle(lineWidth: edge.isRelation ? 1.5 : 1, dash: edge.isRelation ? [] : [4, 3]))
 
             if edge.isRelation {

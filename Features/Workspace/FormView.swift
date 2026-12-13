@@ -32,6 +32,8 @@ struct FormView<Menu: View>: View {
                             if NSApp.currentEvent?.clickCount == 2 { onPrimary([row.id]) } else { pick(row.id) }
                         }
                         .contextMenu { menu(selection.contains(row.id) ? selection : [row.id]) }
+                        .accessibilityAction { pick(row.id) }
+                        .accessibilityAction(named: Text(model.t(.open))) { onPrimary([row.id]) }
                 }
             }
             .padding(4)
@@ -51,7 +53,6 @@ private struct FormCard: View {
     let row: FileRow
     let language: AppLanguage
     let isSelected: Bool
-    @State private var hovering = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -74,19 +75,11 @@ private struct FormCard: View {
         .padding(.vertical, 10)
         .frame(width: CardMetrics.width, height: CardMetrics.height, alignment: .leading)
         .clipped()
-        .background(fill, in: RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
-                .strokeBorder(isSelected ? Theme.accent : Theme.hairline, lineWidth: isSelected ? 1.5 : 1)
-        }
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var fill: Color {
-        if isSelected { return Theme.accentSoft }
-        if hovering { return Theme.raised }
-        return Theme.surface
+        .materialCard(selected: isSelected)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.name)
+        .accessibilityValue(facts)
+        .accessibilityAddTraits(.isButton)
     }
 
     /// Facts that fit on two lines inside the fixed card. The rest is in the help tip.

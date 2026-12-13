@@ -19,6 +19,7 @@ struct ContentView: View {
         }
         .frame(minWidth: 1000, minHeight: 680)
         .tint(Theme.accent)
+        .foregroundStyle(Theme.text)
         .containerBackground(Theme.canvas, for: .window)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
@@ -41,7 +42,8 @@ struct ContentView: View {
             }
             if showsViews {
                 ToolbarItem(placement: .principal) {
-                    PillSwitcher(options: AppView.shown, selection: $model.currentView) { view in
+                    PillSwitcher(options: AppView.shown, selection: $model.currentView,
+                                 accessibilityTitle: { $0.title(model.language) }) { view in
                         Label(view.title(model.language), systemImage: view.systemImage)
                     }
                 }
@@ -62,6 +64,9 @@ struct ContentView: View {
         }
         .task { await model.start() }
         .background(FocusResign())
+        .overlay(alignment: .bottom) {
+            MutationFeedbackToast(feedback: model.mutationFeedback, language: model.language)
+        }
     }
 
     @ViewBuilder
@@ -158,6 +163,7 @@ private struct Sidebar: View {
                 ForEach(model.workspaces) { workspace in
                     WorkspaceRow(
                         workspace: workspace,
+                        isActive: model.sidebarSelection == .workspace(workspace.id),
                         status: activity.scanStatus[workspace.id],
                         isSyncing: activity.syncing.contains(workspace.id),
                         error: model.workspaceErrors[workspace.id],
@@ -216,9 +222,18 @@ private struct Sidebar: View {
                 }
             }
         }
+        .nativeSelectionAppearance(selection: model.sidebarSelection)
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .background(Theme.sidebar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 9) {
+                IdentityMark(size: 28)
+                Text("contextera").font(.system(size: 14, weight: .medium)).tracking(0.4)
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 16)
+        }
         .safeAreaInset(edge: .bottom) {
             Button {
                 openWindow(id: "definitions")
@@ -230,7 +245,6 @@ private struct Sidebar: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.sidebar)
         }
         .alert(model.t(.renameWorkspaceTitle), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(model.t(.name), text: $newName)
@@ -393,6 +407,7 @@ private struct SectionHeader: View {
 
 private struct WorkspaceRow: View {
     let workspace: Workspace
+    var isActive = false
     let status: ScanStatus?
     let isSyncing: Bool
     let error: String?
@@ -401,8 +416,8 @@ private struct WorkspaceRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: "square.stack.3d.down.right")
-                .foregroundStyle(Theme.accent)
-                .frame(width: 18)
+                .foregroundStyle(isActive ? Theme.text : Theme.textSecondary)
+                .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(workspace.name)
                     .lineLimit(1)
@@ -412,16 +427,8 @@ private struct WorkspaceRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
-            if let status {
-                if let fraction = status.fraction {
-                    ProgressView(value: fraction)
-                        .progressViewStyle(.circular)
-                        .controlSize(.mini)
-                } else {
-                    ProgressView().controlSize(.mini)
-                }
-            } else if isSyncing {
-                ProgressView().controlSize(.mini)
+            if status != nil || isSyncing {
+                MaterialActivityDot()
             } else if error != nil {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
@@ -476,12 +483,13 @@ private struct WelcomeView: View {
     let onAddWorkspace: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "square.stack.3d.down.right")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Theme.accent)
+        VStack(spacing: 18) {
+            IdentitySculpture()
+            Text(model.t(.identityTagline).uppercased())
+                .font(.system(size: 9, weight: .semibold)).tracking(2)
+                .foregroundStyle(Theme.textSecondary)
             Text(model.t(.welcomeTitle))
-                .font(Theme.idea(26, weight: .medium))
+                .font(Theme.idea(34, weight: .medium))
             Text(model.t(.welcomeBody))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -490,8 +498,10 @@ private struct WelcomeView: View {
                 Label(model.t(.addWorkspace), systemImage: "plus")
                     .padding(.horizontal, 8)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.bordered)
             .controlSize(.large)
+            .overlay { IdentityBorder(shape: RoundedRectangle(cornerRadius: 7), width: 1) }
+            .padding(.top, 8)
         }
         .padding(40)
     }
@@ -547,7 +557,7 @@ private struct WorkspaceView: View {
                     .onKeyPress(.space) { quickLook() }
                     .overlay {
                         if model.index.count > 0, model.children(of: currentFolderID).isEmpty {
-                            Text(model.t(.emptyFolder)).foregroundStyle(.secondary)
+                            MaterialEmptyState(title: model.t(.emptyFolder)).allowsHitTesting(false)
                         }
                     }
             case .tree:
@@ -574,7 +584,7 @@ private struct WorkspaceView: View {
         .padding(.bottom, 16)
         .onChange(of: model.currentView) { selection = [] }
         .onChange(of: selection) { model.browserSelection = selection }
-        .onChange(of: model.pendingSelection) { ids in
+        .onChange(of: model.pendingSelection) { _, ids in
             guard !ids.isEmpty else { return }
             selection = ids
             showingInspector = true
@@ -619,16 +629,7 @@ private struct WorkspaceView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(workspace.name)
-                    .font(Theme.idea(24, weight: .semibold))
-                Text(workspace.path)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-            }
+            IdentityHeading(eyebrow: model.t(.workspaces), title: workspace.name, subtitle: workspace.path)
 
             Spacer()
 
@@ -663,6 +664,7 @@ private struct WorkspaceView: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .controlSize(.large)
+        .identityHeader()
     }
 
     private var breadcrumb: some View {
@@ -695,6 +697,7 @@ private struct WorkspaceView: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(isLast ? Theme.accentSoft : .clear, in: Capsule())
+                    .overlay { if isLast { IdentityBorder(shape: Capsule(), width: 0.75) } }
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(isLast ? Theme.accent : .secondary)
@@ -791,6 +794,7 @@ private struct ScanStatusView: View {
     var body: some View {
         if let status = activity.scanStatus[workspace.id] {
             HStack(spacing: 8) {
+                MaterialActivityDot()
                 VStack(alignment: .trailing, spacing: 3) {
                     if let fraction = status.fraction {
                         ProgressView(value: fraction)
@@ -816,10 +820,10 @@ private struct ScanStatusView: View {
             .padding(.vertical, 6)
             .background(Theme.raised, in: Capsule())
         } else if activity.syncing.contains(workspace.id) {
-            Label(model.t(.syncing), systemImage: "arrow.triangle.2.circlepath")
-                .labelStyle(.titleAndIcon)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                MaterialActivityDot()
+                Text(model.t(.syncing)).font(.caption).foregroundStyle(.secondary)
+            }
         } else if let count = workspace.itemCount {
             Text(String(format: model.t(.itemsCount), count.formatted()))
                 .font(.caption)
