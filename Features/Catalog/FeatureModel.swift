@@ -60,6 +60,8 @@ struct FeatureTemplate: Identifiable, Hashable, Sendable {
 struct FeatureAssignment: Identifiable, Hashable, Sendable {
     let templateID: String
     var values: [String: String]
+    /// A folder passes this template on to what is inside it. Each item keeps templates and values it already has.
+    var includesContents: Bool = false
 
     var id: String { templateID }
 }
@@ -68,7 +70,37 @@ enum FeatureValueError: Error {
     case invalid
 }
 
+/// Where a template or field is currently attached.
+struct FeaturePlacement: Hashable, Sendable {
+    var owner: String
+    var ownerID: String
+    var value: String
+}
+
+struct FeatureUse: Identifiable, Hashable, Sendable {
+    var owner: String
+    var ownerID: String
+    var name: String
+    var value: String
+    var id: String { "\(owner)|\(ownerID)" }
+}
+
 enum FeatureValues {
+    /// Digits, one leading minus, and one decimal separator. Letters are dropped.
+    static func filteredNumber(_ raw: String) -> String {
+        var out = ""
+        var separator = false
+        for character in raw {
+            if character == "-", out.isEmpty { out.append(character); continue }
+            if character == "." || character == "," {
+                if !separator { out.append("."); separator = true }
+                continue
+            }
+            if character.isNumber { out.append(character) }
+        }
+        return out
+    }
+
     static func canonical(_ raw: String, field: FeatureField) throws -> String {
         switch field.type {
         case .text:

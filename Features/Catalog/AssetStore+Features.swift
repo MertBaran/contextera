@@ -142,17 +142,73 @@ extension AssetStore {
         }
     }
 
-    func deleteFeatureTemplate(id: String) throws {
+    func featureTemplatePlacements(_ templateID: String) throws -> [FeaturePlacement] {
+        try query(
+            "SELECT owner_type, owner_id FROM feature_assignment WHERE template_id = ? ORDER BY owner_type, owner_id",
+            templateID
+        ) {
+            FeaturePlacement(owner: Self.text($0, 0) ?? "", ownerID: Self.text($0, 1) ?? "", value: "")
+        }
+    }
+
+    func featureFieldPlacements(_ fieldID: String) throws -> [FeaturePlacement] {
+        try query(
+            "SELECT owner_type, owner_id, text_value FROM feature_value WHERE field_id = ? ORDER BY owner_type, owner_id",
+            fieldID
+        ) {
+            FeaturePlacement(owner: Self.text($0, 0) ?? "", ownerID: Self.text($0, 1) ?? "", value: Self.text($0, 2) ?? "")
+        }
+    }
+
+    func assetNames(_ ids: [String]) throws -> [String: String] {
+        var names: [String: String] = [:]
+        for id in ids {
+            if let name = try query("SELECT name FROM asset WHERE id = ?", id, row: { Self.text($0, 0) ?? "" }).first {
+                names[id] = name
+            }
+        }
+        return names
+    }
+
+    func deleteFeatureTemplate(id: String, removeUses: Bool = false) throws {
         let used = try count("SELECT COUNT(*) FROM feature_assignment WHERE template_id = ?", id)
-        guard used == 0 else { throw AssetStoreError.rejected("templateInUse|\(used)") }
+        if used > 0 {
+            guard removeUses else { throw AssetStoreError.rejected("templateInUse|\(used)") }
+            try execute("DELETE FROM feature_assignment WHERE template_id = ?", id)
+        }
         try execute("DELETE FROM feature_template WHERE id = ?", id)
+    }
+
+    /// Removes one field. Stored values disappear with it. A field that was never saved is a no-op.
+    func deleteFeatureField(id: String) throws {
+        try execute("DELETE FROM feature_field WHERE id = ?", id)
+    }
+
+    /// Template names attached to each owner, keyed `ownerType|ownerID`. One query for the column.
+    func featureLabels() throws -> [String: Bilingual] {
+        let rows = try query("""
+            SELECT a.owner_type, a.owner_id, t.name, t.name_tr
+            FROM feature_assignment a
+            JOIN feature_template t ON t.id = a.template_id
+            ORDER BY t.position
+            """) { (Self.text($0, 0) ?? "", Self.text($0, 1) ?? "", Self.text($0, 2) ?? "", Self.text($0, 3) ?? "") }
+        var result: [String: Bilingual] = [:]
+        for (owner, id, en, tr) in rows {
+            let key = "\(owner)|\(id)"
+            var current = result[key] ?? Bilingual(en: "", tr: "")
+            let trName = tr.isEmpty ? en : tr
+            current.en = current.en.isEmpty ? en : current.en + ", " + en
+            current.tr = current.tr.isEmpty ? trName : current.tr + ", " + trName
+            result[key] = current
+        }
+        return result
     }
 
     func featureAssignments(_ owner: FeatureOwner, _ ownerID: String) throws -> [FeatureAssignment] {
         let templates = try query(
-            "SELECT template_id FROM feature_assignment WHERE owner_type = ? AND owner_id = ? ORDER BY template_id",
+            "SELECT template_id, includes_contents FROM feature_assignment WHERE owner_type = ? AND owner_id = ? ORDER BY template_id",
             owner.rawValue, ownerID
-        ) { Self.text($0, 0) ?? "" }
+        ) { (Self.text($0, 0) ?? "", Self.int($0, 1) != 0) }
         let rows = try query(
             "SELECT field_id, text_value FROM feature_value WHERE owner_type = ? AND owner_id = ?",
             owner.rawValue, ownerID
@@ -160,20 +216,26 @@ extension AssetStore {
         let values = Dictionary(rows, uniquingKeysWith: { first, _ in first })
         let fields = try featureTemplates().flatMap { template in template.fields.map { (template.id, $0.id) } }
         let fieldsByTemplate = Dictionary(grouping: fields, by: { $0.0 }).mapValues { Set($0.map(\.1)) }
-        return templates.map { templateID in
+        return templates.map { templateID, includes in
             let ids = fieldsByTemplate[templateID] ?? []
             let stored = values.filter { ids.contains($0.key) }
-            return FeatureAssignment(templateID: templateID, values: stored)
+            return FeatureAssignment(templateID: templateID, values: stored, includesContents: includes)
         }
     }
 
-    func assignFeatureTemplate(_ templateID: String, to owner: FeatureOwner, ownerID: String) throws {
+    func assignFeatureTemplate(_ templateID: String, to owner: FeatureOwner, ownerID: String, includesContents: Bool = false) throws {
         let templates = try featureTemplates()
         guard let template = templates.first(where: { $0.id == templateID }) else { return }
         try execute(
             "INSERT OR IGNORE INTO feature_assignment(owner_type, owner_id, template_id) VALUES(?, ?, ?)",
             owner.rawValue, ownerID, templateID
         )
+        if includesContents {
+            try execute(
+                "UPDATE feature_assignment SET includes_contents = 1 WHERE owner_type = ? AND owner_id = ? AND template_id = ?",
+                owner.rawValue, ownerID, templateID
+            )
+        }
         for field in template.fields where !field.defaultText.isEmpty {
             let value = (try? FeatureValues.canonical(field.defaultText, field: field)) ?? ""
             guard !value.isEmpty else { continue }
@@ -203,6 +265,37 @@ extension AssetStore {
                     ON CONFLICT(owner_type, owner_id, field_id) DO UPDATE SET text_value = excluded.text_value
                     """,
                     owner.rawValue, ownerID, fieldID, text
+                )
+            }
+        }
+    }
+
+    /// Turns the folder's "include what is inside" flag on or off for every template it has. Does not remove copies.
+    func setFeatureIncludesContents(_ on: Bool, owner: FeatureOwner, ownerID: String) throws {
+        try execute(
+            "UPDATE feature_assignment SET includes_contents = ? WHERE owner_type = ? AND owner_id = ?",
+            on, owner.rawValue, ownerID
+        )
+    }
+
+    /// Gives `targets` the source's template. Values already stored on a target stay; empty fields take the source's text.
+    func spreadFeatureTemplate(_ templateID: String, from sourceID: String, to targets: [String]) throws {
+        guard let template = try featureTemplates().first(where: { $0.id == templateID }) else { return }
+        let fieldIDs = Set(template.fields.map(\.id))
+        let source = try query(
+            "SELECT field_id, text_value FROM feature_value WHERE owner_type = ? AND owner_id = ?",
+            FeatureOwner.asset.rawValue, sourceID
+        ) { (Self.text($0, 0) ?? "", Self.text($0, 1) ?? "") }
+        let values = source.filter { fieldIDs.contains($0.0) && !$0.1.isEmpty }
+        for target in targets where target != sourceID {
+            try assignFeatureTemplate(templateID, to: .asset, ownerID: target)
+            for (fieldID, text) in values {
+                try execute(
+                    """
+                    INSERT INTO feature_value(owner_type, owner_id, field_id, text_value) VALUES(?, ?, ?, ?)
+                    ON CONFLICT(owner_type, owner_id, field_id) DO NOTHING
+                    """,
+                    FeatureOwner.asset.rawValue, target, fieldID, text
                 )
             }
         }

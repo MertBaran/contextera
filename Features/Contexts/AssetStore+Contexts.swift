@@ -433,11 +433,15 @@ extension AssetStore {
 
     // MARK: - File relations
 
-    func relateAssets(_ sourceID: String, typeID: String, _ targetID: String) throws {
+    func relateAssets(_ sourceID: String, typeID: String, _ targetID: String, note: String = "") throws {
         if sourceID == targetID { throw AssetStoreError.rejected("sameEnd") }
+        let note = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         try execute(
-            "INSERT OR IGNORE INTO asset_relation(id, source_id, target_id, type, created_at) VALUES(?, ?, ?, ?, ?)",
-            UUID().uuidString, sourceID, targetID, typeID, Date().timeIntervalSince1970
+            """
+            INSERT INTO asset_relation(id, source_id, target_id, type, created_at, note) VALUES(?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source_id, target_id, type) DO UPDATE SET note = excluded.note
+            """,
+            UUID().uuidString, sourceID, targetID, typeID, Date().timeIntervalSince1970, note
         )
     }
 
@@ -445,10 +449,42 @@ extension AssetStore {
         try execute("DELETE FROM asset_relation WHERE id = ?", id)
     }
 
+    /// A short label list for each file that has a file-to-file relation, for the tree column.
+    func assetRelationLabels() throws -> [String: Bilingual] {
+        let rows = try query("""
+            SELECT l.source_id, l.target_id, t.label, t.label_tr, t.inverse_label, t.inverse_tr, sa.name, ta.name
+            FROM asset_relation l
+            JOIN relation_type t ON t.id = l.type
+            JOIN asset sa ON sa.id = l.source_id
+            JOIN asset ta ON ta.id = l.target_id
+            """) {
+            (
+                Self.text($0, 0) ?? "", Self.text($0, 1) ?? "",
+                Self.text($0, 2) ?? "", Self.text($0, 3) ?? "",
+                Self.text($0, 4) ?? "", Self.text($0, 5) ?? "",
+                Self.text($0, 6) ?? "", Self.text($0, 7) ?? ""
+            )
+        }
+        var result: [String: Bilingual] = [:]
+        func append(_ id: String, en: String, tr: String) {
+            var current = result[id] ?? Bilingual(en: "", tr: "")
+            current.en = current.en.isEmpty ? en : current.en + ", " + en
+            current.tr = current.tr.isEmpty ? tr : current.tr + ", " + tr
+            result[id] = current
+        }
+        for (source, target, label, labelTR, inverse, inverseTR, sourceName, targetName) in rows {
+            let forwardTR = labelTR.isEmpty ? label : labelTR
+            let backTR = inverseTR.isEmpty ? inverse : inverseTR
+            append(source, en: "\(label) \(targetName)", tr: "\(forwardTR) \(targetName)")
+            append(target, en: "\(inverse) \(sourceName)", tr: "\(backTR) \(sourceName)")
+        }
+        return result
+    }
+
     func assetRelations(of assetID: String) throws -> [AssetRelation] {
         try query("""
             SELECT l.id, t.id, t.label, t.inverse_label, t.label_tr, t.inverse_tr,
-                   l.source_id = ?1, a.id, a.name
+                   l.source_id = ?1, a.id, a.name, l.note
             FROM asset_relation l
             JOIN relation_type t ON t.id = l.type
             JOIN asset a ON a.id = CASE WHEN l.source_id = ?1 THEN l.target_id ELSE l.source_id END
@@ -466,7 +502,8 @@ extension AssetStore {
                 ),
                 otherID: Self.text(stmt, 7) ?? "",
                 otherName: Self.text(stmt, 8) ?? "",
-                isOutgoing: Self.int(stmt, 6) != 0
+                isOutgoing: Self.int(stmt, 6) != 0,
+                note: Self.text(stmt, 9) ?? ""
             )
         }
     }

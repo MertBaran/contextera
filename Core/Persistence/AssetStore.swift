@@ -37,6 +37,7 @@ actor AssetStore {
             throw AssetStoreError.sqlite(code: SQLITE_CANTOPEN, message: message)
         }
         db = handle
+        try Self.configure(handle)
         try Self.migrate(handle)
     }
 
@@ -54,6 +55,11 @@ actor AssetStore {
         let dir = support.appendingPathComponent("Contextera", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return try AssetStore(url: dir.appendingPathComponent("contextera.sqlite"))
+    }
+
+    /// The schema generation stamped on this database. Existing rows are never rebuilt to raise it.
+    func schemaVersion() throws -> Int {
+        Int(try Self.userVersion(db))
     }
 
     // MARK: - Settings
@@ -243,6 +249,49 @@ actor AssetStore {
         ) { Self.assetNode($0, from: 0) }
     }
 
+    func asset(id: String) throws -> FileNode? {
+        try query("SELECT \(Self.assetColumns) FROM asset a WHERE a.id = ?", id) { Self.assetNode($0, from: 0) }.first
+    }
+
+    /// Files and folders already indexed under the given workspace roots, or the members of one set or context.
+    /// An empty name with no set and no context returns nothing, so the whole index is never listed.
+    func searchAssets(name raw: String, roots: [String], collectionID: String?, contextID: String?, excluding: String?, limit: Int = 40) throws -> [FileNode] {
+        let queryText = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if queryText.isEmpty, collectionID == nil, contextID == nil { return [] }
+        var sql = "SELECT DISTINCT \(Self.assetColumns) FROM asset a "
+        var args: [Any?] = []
+        if let collectionID {
+            sql += "JOIN collection_member m ON m.member_id = a.id AND m.member_type = 'asset' AND m.collection_id = ? "
+            args.append(collectionID)
+        }
+        if let contextID {
+            sql += "JOIN asset_link l ON l.asset_id = a.id AND l.context_id = ? "
+            args.append(contextID)
+        }
+        var clauses = ["a.missing = 0"]
+        if let excluding {
+            clauses.append("a.id != ?")
+            args.append(excluding)
+        }
+        if !queryText.isEmpty {
+            clauses.append("a.name LIKE ? ESCAPE '\\'")
+            args.append(Self.likeContains(queryText))
+        }
+        if collectionID == nil, contextID == nil {
+            guard !roots.isEmpty else { return [] }
+            let paths = roots.map { _ in "(a.path = ? OR a.path LIKE ? ESCAPE '\\')" }.joined(separator: " OR ")
+            clauses.append("(\(paths))")
+            for root in roots {
+                args.append(root)
+                let prefix = root.hasSuffix("/") ? root : root + "/"
+                args.append(Self.likePrefix(prefix))
+            }
+        }
+        sql += "WHERE " + clauses.joined(separator: " AND ") + " ORDER BY a.name LIMIT ?"
+        args.append(limit)
+        return try query(sql, arguments: args) { Self.assetNode($0, from: 0) }
+    }
+
     /// Columns: id, kind, name, path, modified_at, size_bytes, missing, parent_id, created_at — starting at `from`.
     static let assetColumns = "a.id, a.kind, a.name, a.path, a.modified_at, a.size_bytes, a.missing, a.parent_id, a.created_at"
     static let assetColumnCount: Int32 = 9
@@ -343,11 +392,30 @@ actor AssetStore {
         }
     }
 
-    /// One current schema. An existing database keeps its rows and gains any missing table or column.
-    /// Older version numbers are not consulted.
-    private static func migrate(_ db: OpaquePointer) throws {
+    /// Applied on every connection. WAL and foreign keys stay on; a busy writer waits instead of failing the UI.
+    private static func configure(_ db: OpaquePointer) throws {
         try exec(db, "PRAGMA foreign_keys = ON")
         try exec(db, "PRAGMA journal_mode = WAL")
+        try exec(db, "PRAGMA busy_timeout = 5000")
+    }
+
+    /// Current generation. Files written by the earlier 1…7 ladder are this same schema.
+    /// A higher number belongs to a newer app and is left unopened. Rows are never rebuilt.
+    private static let schemaVersion: Int32 = 7
+
+    private static func migrate(_ db: OpaquePointer) throws {
+        let version = try userVersion(db)
+        if version > schemaVersion {
+            throw AssetStoreError.sqlite(code: SQLITE_ERROR, message: "schema version \(version) is newer than this app")
+        }
+        if version < schemaVersion {
+            try migration1(db)
+            try setUserVersion(db, schemaVersion)
+        }
+    }
+
+    /// The current schema for an empty database, and any missing table or column for one that already has rows.
+    private static func migration1(_ db: OpaquePointer) throws {
         if !tableExists(db, "asset") {
             try exec(db, currentSchema)
             return
@@ -365,8 +433,21 @@ actor AssetStore {
         try addColumn(db, "context", "icon_image", "icon_image BLOB")
         try addColumn(db, "collection", "icon_symbol", "icon_symbol TEXT NOT NULL DEFAULT ''")
         try addColumn(db, "collection", "icon_image", "icon_image BLOB")
+        try addColumn(db, "asset_relation", "note", "note TEXT NOT NULL DEFAULT ''")
+        try addColumn(db, "feature_assignment", "includes_contents", "includes_contents INTEGER NOT NULL DEFAULT 0")
         try exec(db, "CREATE INDEX IF NOT EXISTS context_parent ON context(parent_id)")
         try exec(db, builtinSeed)
+    }
+
+    private static func userVersion(_ db: OpaquePointer) throws -> Int32 {
+        let stmt = try prepare(db, "PRAGMA user_version")
+        defer { sqlite3_finalize(stmt) }
+        guard try step(db, stmt) else { return 0 }
+        return sqlite3_column_int(stmt, 0)
+    }
+
+    private static func setUserVersion(_ db: OpaquePointer, _ version: Int32) throws {
+        try exec(db, "PRAGMA user_version = \(version)")
     }
 
     private static func tableExists(_ db: OpaquePointer, _ name: String) -> Bool {
@@ -418,7 +499,7 @@ actor AssetStore {
             id TEXT PRIMARY KEY,
             source_id TEXT NOT NULL REFERENCES asset(id) ON DELETE CASCADE,
             target_id TEXT NOT NULL REFERENCES asset(id) ON DELETE CASCADE,
-            type TEXT NOT NULL, created_at REAL NOT NULL,
+            type TEXT NOT NULL, created_at REAL NOT NULL, note TEXT NOT NULL DEFAULT '',
             UNIQUE(source_id, target_id, type)
         );
         CREATE INDEX IF NOT EXISTS asset_relation_target ON asset_relation(target_id);
@@ -446,6 +527,7 @@ actor AssetStore {
         CREATE TABLE IF NOT EXISTS feature_assignment(
             owner_type TEXT NOT NULL, owner_id TEXT NOT NULL,
             template_id TEXT NOT NULL REFERENCES feature_template(id) ON DELETE RESTRICT,
+            includes_contents INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(owner_type, owner_id, template_id)
         );
         CREATE TABLE IF NOT EXISTS feature_value(
@@ -570,14 +652,35 @@ actor AssetStore {
     }
 
     func query<T>(_ sql: String, _ args: Any?..., row: (OpaquePointer) -> T) throws -> [T] {
+        try query(sql, arguments: args, row: row)
+    }
+
+    func query<T>(_ sql: String, arguments: [Any?], row: (OpaquePointer) -> T) throws -> [T] {
         let stmt = try Self.prepare(db, sql)
         defer { sqlite3_finalize(stmt) }
-        Self.bindAll(stmt, args)
+        Self.bindAll(stmt, arguments)
         var rows: [T] = []
         while try Self.step(db, stmt) {
             rows.append(row(stmt))
         }
         return rows
+    }
+
+    private static func likeContains(_ raw: String) -> String {
+        "%\(likeEscaped(raw))%"
+    }
+
+    private static func likePrefix(_ raw: String) -> String {
+        "\(likeEscaped(raw))%"
+    }
+
+    private static func likeEscaped(_ raw: String) -> String {
+        var out = ""
+        for character in raw {
+            if character == "\\" || character == "%" || character == "_" { out.append("\\") }
+            out.append(character)
+        }
+        return out
     }
 
     func transaction<T>(_ body: () throws -> T) throws -> T {

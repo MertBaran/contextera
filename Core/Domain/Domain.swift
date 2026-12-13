@@ -173,12 +173,58 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    static var system: AppLanguage {
-        Locale.current.language.languageCode?.identifier == "tr" ? .tr : .en
+    var endonym: String {
+        switch self {
+        case .tr: return "Türkçe"
+        case .en: return "English"
+        }
+    }
+
+    /// Preferred language identifiers. A copy, so it can run on any queue.
+    /// `Locale.current` is not synchronized.
+    static var preferred: [String] {
+        (CFLocaleCopyPreferredLanguages() as? [String]) ?? []
+    }
+
+    /// The first supported language in the system list. An unsupported list stays English.
+    static var system: AppLanguage { resolve(preferred) }
+
+    static func resolve(_ preferred: [String]) -> AppLanguage {
+        for identifier in preferred {
+            if let language = AppLanguage(rawValue: code(of: identifier)) { return language }
+        }
+        return .en
+    }
+
+    /// Supported languages the system lists, apart from the interface language, in the system's order.
+    static func definitionLanguages(preferred: [String], interface: AppLanguage) -> [AppLanguage] {
+        var seen = Set<AppLanguage>()
+        var result: [AppLanguage] = []
+        for identifier in preferred {
+            guard let language = AppLanguage(rawValue: code(of: identifier)),
+                  language != interface,
+                  seen.insert(language).inserted else { continue }
+            result.append(language)
+        }
+        return result
+    }
+
+    /// The side written in this language, without copying the other side.
+    func value(en: String, tr: String) -> String {
+        self == .tr ? tr : en
+    }
+
+    func hasText(en: String, tr: String) -> Bool {
+        !value(en: en, tr: tr).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func pick(en: String, tr: String) -> String {
         Bilingual(en: en, tr: tr).text(in: self)
+    }
+
+    private static func code(of identifier: String) -> String {
+        let head = identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first
+        return head.map { String($0).lowercased() } ?? ""
     }
 }
 
@@ -260,8 +306,10 @@ struct CollectionItem: Identifiable, Hashable, Sendable {
 
 /// Symbols offered when a set or a context has no picture of its own.
 enum IconChoices {
+    /// A stack, used when a set has no icon of its own.
+    static let setSymbol = "square.stack.3d.up"
     static let symbols = [
-        "square.stack", "folder", "book.closed", "lightbulb", "star", "flag",
+        setSymbol, "folder", "book.closed", "lightbulb", "star", "flag",
         "tag", "person", "doc.text", "link", "archivebox", "heart", "globe", "pencil"
     ]
 }
@@ -297,6 +345,8 @@ struct AssetRelation: Identifiable, Hashable, Sendable {
     let otherID: String
     let otherName: String
     let isOutgoing: Bool
+    /// Optional text stored with the relation. Empty when the user left it blank.
+    var note: String = ""
 
     var label: String { isOutgoing ? type.label : type.inverseLabel }
     var labelTR: String { isOutgoing ? type.labelTR : type.inverseLabelTR }
