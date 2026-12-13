@@ -61,7 +61,9 @@ struct DefaultFolderScanner: FolderScanning {
         .creationDateKey,
         .fileSizeKey,
         .fileIdentifierKey,
-        .volumeUUIDStringKey
+        .volumeUUIDStringKey,
+        .isUbiquitousItemKey,
+        .isAliasFileKey
     ]
     private static let keySet = Set(keys)
 
@@ -111,11 +113,7 @@ struct DefaultFolderScanner: FolderScanning {
 
     /// Direct children of `folder` and the subfolders to descend into. Unreadable folders yield nothing.
     private static func list(_ folder: URL, rootPath: String) -> (items: [ScannedItem], subfolders: [URL]) {
-        guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: folder,
-            includingPropertiesForKeys: keys,
-            options: []
-        ) else { return ([], []) }
+        let urls = directory(folder)
 
         var items: [ScannedItem] = []
         var subfolders: [URL] = []
@@ -128,19 +126,37 @@ struct DefaultFolderScanner: FolderScanning {
         return (items, subfolders)
     }
 
+    /// Cloud folders reject a prefetched key list. A second read without keys still sees iCloud and Drive.
+    private static func directory(_ folder: URL) -> [URL] {
+        if let urls = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: []) {
+            return urls
+        }
+        return (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [])) ?? []
+    }
+
     /// Returns nil for anything that is gone or is neither a folder nor a regular file (symlinks, sockets, ...).
+    /// iCloud and Google Drive placeholders often omit both flags until they are opened.
     private static func item(for url: URL, rootPath: String, isRoot: Bool) -> ScannedItem? {
-        guard let values = try? url.resourceValues(forKeys: keySet) else { return nil }
-        let isDir = values.isDirectory ?? false
-        let isFile = values.isRegularFile ?? false
+        let values = try? url.resourceValues(forKeys: keySet)
+        var isDir = values?.isDirectory ?? false
+        var isFile = values?.isRegularFile ?? false
+        if !isDir && !isFile && (values?.isUbiquitousItem == true || values?.isAliasFile == true) {
+            var directory = ObjCBool(false)
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) {
+                isDir = directory.boolValue
+                isFile = !directory.boolValue
+            } else {
+                isFile = true
+            }
+        }
         guard isDir || isFile else { return nil }
 
         var fileID: String?
-        if let volume = values.volumeUUIDString, let identifier = values.fileIdentifier {
+        if let volume = values?.volumeUUIDString, let identifier = values?.fileIdentifier {
             fileID = "\(volume):\(identifier)"
         }
 
-        let kind: NodeKind = !isDir ? .file : (!isRoot && values.isPackage == true ? .package : .folder)
+        let kind: NodeKind = !isDir ? .file : (!isRoot && values?.isPackage == true ? .package : .folder)
         let path = url.path
         return ScannedItem(
             url: url,
@@ -149,9 +165,9 @@ struct DefaultFolderScanner: FolderScanning {
             path: path,
             parentPath: isRoot ? nil : (path as NSString).deletingLastPathComponent,
             fileID: fileID,
-            modifiedAt: values.contentModificationDate,
-            sizeBytes: values.fileSize.map { Int64($0) },
-            createdAt: values.creationDate
+            modifiedAt: values?.contentModificationDate,
+            sizeBytes: values?.fileSize.map { Int64($0) },
+            createdAt: values?.creationDate
         )
     }
 }

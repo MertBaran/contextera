@@ -15,11 +15,15 @@ final class FileWatcher: @unchecked Sendable {
 
     private let handler: Handler
     private let queue = DispatchQueue(label: "Contextera.FileWatcher", qos: .utility)
+    private let stopLock = NSLock()
     private var stream: FSEventStreamRef?
+    /// Marks `queue` so `stop()` can tell it is already running there and must not sync.
+    private static let queueToken = DispatchSpecificKey<UInt8>()
 
     /// Fires `handler` on a background queue with batches coalesced over `latency` seconds.
     init?(paths: [String], since eventID: UInt64?, latency: TimeInterval = 0.5, handler: @escaping Handler) {
         self.handler = handler
+        queue.setSpecific(key: Self.queueToken, value: 1)
         guard !paths.isEmpty else { return nil }
 
         var context = FSEventStreamContext(
@@ -57,13 +61,19 @@ final class FileWatcher: @unchecked Sendable {
     }
 
     func stop() {
-        guard let stream else { return }
-        FSEventStreamStop(stream)
-        FSEventStreamInvalidate(stream)
-        FSEventStreamRelease(stream)
-        self.stream = nil
-        // The callback holds an unretained pointer to self; let any in-flight delivery finish first.
-        queue.sync {}
+        stopLock.lock()
+        let current = stream
+        stream = nil
+        stopLock.unlock()
+        guard let current else { return }
+        FSEventStreamStop(current)
+        FSEventStreamInvalidate(current)
+        // A callback may already be on `queue`. Wait for it before releasing the stream, unless this
+        // call is that callback: syncing the serial queue from itself would deadlock.
+        if DispatchQueue.getSpecific(key: Self.queueToken) != 1 {
+            queue.sync {}
+        }
+        FSEventStreamRelease(current)
     }
 
     /// The id of the most recent event on this machine. Taken before a full scan so changes made during
@@ -82,7 +92,12 @@ final class FileWatcher: @unchecked Sendable {
 
     private static let callback: FSEventStreamCallback = { _, info, count, paths, flags, ids in
         guard let info else { return }
-        let watcher = Unmanaged<FileWatcher>.fromOpaque(info).takeUnretainedValue()
+        let unmanaged = Unmanaged<FileWatcher>.fromOpaque(info)
+        // The stream does not retain us. Hold one retain until this delivery returns, including when
+        // the handler drops the last external owner and `stop()` runs on this queue.
+        let held = unmanaged.retain()
+        defer { held.release() }
+        let watcher = held.takeUnretainedValue()
         guard let paths = unsafeBitCast(paths, to: NSArray.self) as? [String] else { return }
 
         let recursiveFlags = UInt32(

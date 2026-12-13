@@ -212,8 +212,20 @@ final class WorkspaceEngine: ObservableObject {
         }
 
         do {
+            let scoped = runtime.url
             let items = try await Task.detached(priority: .userInitiated) {
-                try scanner.scan(root: url, progress: progress)
+                let held = scoped.startAccessingSecurityScopedResource()
+                let heldStored = url.startAccessingSecurityScopedResource()
+                defer {
+                    if held { scoped.stopAccessingSecurityScopedResource() }
+                    if heldStored { url.stopAccessingSecurityScopedResource() }
+                }
+                let listed = try scanner.scan(root: url, progress: progress)
+                let scopedRoot = scoped.standardizedFileURL.path
+                guard listed.count <= 1, scopedRoot != url.path else { return listed }
+                let alternate = try scanner.scan(root: scoped, progress: progress)
+                guard alternate.count > listed.count else { return listed }
+                return Self.rehome(alternate, from: scopedRoot, to: url.path)
             }.value
             let changed = try await store.reconcile(.subtree(workspace.path), items: items)
             let seconds = Date().timeIntervalSince(started)
@@ -364,6 +376,27 @@ final class WorkspaceEngine: ObservableObject {
         let workspace = try await store.addWorkspace(path: Self.canonicalPath(url), name: url.lastPathComponent, bookmark: fresh)
         try await store.setData(nil, forKey: Self.legacyRootBookmarkKey)
         workspaces = [workspace]
+    }
+
+    /// The security-scoped folder and the stored path can differ for iCloud and Drive. Children keep the stored root.
+    private static func rehome(_ items: [ScannedItem], from source: String, to stored: String) -> [ScannedItem] {
+        items.map { item in
+            let path = Self.rehome(item.path, from: source, to: stored)
+            return ScannedItem(
+                url: URL(fileURLWithPath: path, isDirectory: item.kind != .file),
+                kind: item.kind, name: item.name, path: path,
+                parentPath: item.parentPath.map { Self.rehome($0, from: source, to: stored) },
+                fileID: item.fileID, modifiedAt: item.modifiedAt, sizeBytes: item.sizeBytes, createdAt: item.createdAt
+            )
+        }
+    }
+
+    private static func rehome(_ path: String, from source: String, to stored: String) -> String {
+        if path == source { return stored }
+        let prefix = source.hasSuffix("/") ? source : source + "/"
+        guard path.hasPrefix(prefix) else { return path }
+        let base = stored.hasSuffix("/") ? String(stored.dropLast()) : stored
+        return base + "/" + path.dropFirst(prefix.count)
     }
 
     /// Symlinks resolved, because FSEvents reports real paths.
