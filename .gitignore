@@ -25,9 +25,8 @@ Package.resolved
 # Logs
 *.log
 
-# Local project notes; shared material references and brief remain versionable.
-docs/*
-!docs/design/
+# Local project notes
+docs/
 
 # Secrets and local databases
 .env
