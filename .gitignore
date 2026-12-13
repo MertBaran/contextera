@@ -19,11 +19,15 @@ Package.resolved
 # macOS
 .DS_Store
 
+# Local agent environment
+.codex/
+
 # Logs
 *.log
 
-# Local project notes
-docs/
+# Local project notes; shared material references and brief remain versionable.
+docs/*
+!docs/design/
 
 # Secrets and local databases
 .env
