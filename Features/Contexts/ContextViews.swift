@@ -12,6 +12,7 @@ struct NewContextSheet: View {
         Form {
             KindPicker(kinds: kinds, language: language, kindID: $kindID)
             TextField(L10n.text(.title, language), text: $title, prompt: Text(L10n.text(.titlePrompt, language)))
+                .accessibilityIdentifier("context-title")
         }
         .formStyle(.grouped)
         .frame(minWidth: 380)
@@ -48,10 +49,13 @@ struct KindPicker: View {
                 Label(language.pick(en: kind.name, tr: kind.nameTR), systemImage: kind.symbol).tag(Optional(kind.id))
             }
         }
-        .onAppear {
-            if kindID == nil || !kinds.contains(where: { $0.id == kindID }) {
-                kindID = kinds.first?.id
-            }
+        .onAppear { selectDefaultKind() }
+        .onChange(of: kinds.first?.id) { _, _ in selectDefaultKind() }
+    }
+
+    private func selectDefaultKind() {
+        if kindID == nil || !kinds.contains(where: { $0.id == kindID }) {
+            kindID = kinds.first?.id
         }
     }
 }

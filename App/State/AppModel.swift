@@ -77,14 +77,19 @@ final class AppModel: ObservableObject {
     }
 
     /// Uses the on-disk store, falling back to an in-memory one so the app still runs.
+    /// `--uitest` opens memory only, so UI tests never touch the library on disk.
     convenience init() {
         let store: AssetStore
         var storeError: String?
-        do {
-            store = try AssetStore.openDefault()
-        } catch {
+        if CommandLine.arguments.contains("--uitest") {
             store = try! AssetStore(url: nil)
-            storeError = "Store unavailable, nothing will be saved: \(error)"
+        } else {
+            do {
+                store = try AssetStore.openDefault()
+            } catch {
+                store = try! AssetStore(url: nil)
+                storeError = "Store unavailable, nothing will be saved: \(error)"
+            }
         }
         self.init(store: store)
         self.storeError = storeError

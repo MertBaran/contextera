@@ -212,13 +212,16 @@ private struct Sidebar: View {
                         Button(model.t(.newSet)) {
                             editingSet = CollectionItem(id: "", name: "", description: "", parentID: nil)
                         }
+                        .accessibilityIdentifier("new-set")
                         Button(model.t(.newContext), action: onNewContext)
+                            .accessibilityIdentifier("new-context")
                     } label: {
                         Image(systemName: "plus")
                     }
                     .menuStyle(.borderlessButton)
                     .frame(width: 16)
                     .help(model.t(.newSet))
+                    .accessibilityIdentifier("new-structure")
                 }
             }
         }
@@ -242,6 +245,7 @@ private struct Sidebar: View {
                     .font(.callout)
             }
             .buttonStyle(.borderless)
+            .accessibilityIdentifier("definitions")
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)

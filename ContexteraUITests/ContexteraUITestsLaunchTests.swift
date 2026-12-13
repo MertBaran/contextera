@@ -19,8 +19,7 @@ final class ContexteraUITestsLaunchTests: XCTestCase {
 
     @MainActor
     func testLaunch() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchContexteraForUITest()
 
 
         let attachment = XCTAttachment(screenshot: app.screenshot())

@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "18A9F9B32EEEDB0400341994"
-               BuildableName = "Contextera.app"
+               BuildableName = "contextera.app"
                BlueprintName = "Contextera"
                ReferencedContainer = "container:Contextera.xcodeproj">
             </BuildableReference>
@@ -31,6 +31,20 @@
                BlueprintIdentifier = "18A9F9C12EEEDB0600341994"
                BuildableName = "ContexteraTests.xctest"
                BlueprintName = "ContexteraTests"
+               ReferencedContainer = "container:Contextera.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "18A9F9CB2EEEDB0600341994"
+               BuildableName = "ContexteraUITests.xctest"
+               BlueprintName = "ContexteraUITests"
                ReferencedContainer = "container:Contextera.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -53,6 +67,17 @@
                ReferencedContainer = "container:Contextera.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "18A9F9CB2EEEDB0600341994"
+               BuildableName = "ContexteraUITests.xctest"
+               BlueprintName = "ContexteraUITests"
+               ReferencedContainer = "container:Contextera.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
@@ -70,7 +95,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "18A9F9B32EEEDB0400341994"
-            BuildableName = "Contextera.app"
+            BuildableName = "contextera.app"
             BlueprintName = "Contextera"
             ReferencedContainer = "container:Contextera.xcodeproj">
          </BuildableReference>
@@ -87,7 +112,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "18A9F9B32EEEDB0400341994"
-            BuildableName = "Contextera.app"
+            BuildableName = "contextera.app"
             BlueprintName = "Contextera"
             ReferencedContainer = "container:Contextera.xcodeproj">
          </BuildableReference>
