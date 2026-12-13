@@ -5,6 +5,8 @@ import SwiftUI
 /// roles and state sit on the right, so a card can be read without opening it.
 struct FormView<Menu: View>: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var features: FeatureCatalog
     let folderID: String?
     @Binding var selection: Set<String>
     let sortOrder: [KeyPathComparator<FileRow>]
@@ -14,18 +16,21 @@ struct FormView<Menu: View>: View {
     var body: some View {
         let source = RowSource(
             index: model.index,
-            linksByAsset: model.linksByAsset,
-            archiveStates: model.archiveStates,
+            linksByAsset: contextState.linksByAsset,
+            archiveStates: contextState.archiveStates,
             sortOrder: sortOrder,
-            language: model.language
+            language: model.language,
+            assetRelationLabels: contextState.assetRelationLabels,
+            featureLabels: features.labels
         )
         let rows = source.rows(under: folderID ?? model.index.rootID)
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 340), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: CardMetrics.columns, spacing: 10) {
                 ForEach(rows) { row in
                     FormCard(row: row, language: model.language, isSelected: selection.contains(row.id))
-                        .onTapGesture(count: 2) { onPrimary([row.id]) }
-                        .onTapGesture { pick(row.id) }
+                        .onTapGesture {
+                            if NSApp.currentEvent?.clickCount == 2 { onPrimary([row.id]) } else { pick(row.id) }
+                        }
                         .contextMenu { menu(selection.contains(row.id) ? selection : [row.id]) }
                 }
             }
@@ -49,72 +54,26 @@ private struct FormCard: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
+        HStack(alignment: .center, spacing: 10) {
             FileIcon(node: row.node, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(row.name)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-                        .strikethrough(row.node.isMissing)
-                        .foregroundStyle(row.node.isMissing ? .secondary : .primary)
-                    if row.node.isMissing {
-                        Text(L10n.text(.missing, language))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.orange)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.name)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                    .strikethrough(row.node.isMissing)
+                    .foregroundStyle(row.node.isMissing ? .secondary : .primary)
+                Text(facts)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .help(facts)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(row.typeName)
-                    .font(.callout)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    if let measure {
-                        Text(measure)
-                    }
-                    if let date = row.node.modifiedAt {
-                        if measure != nil {
-                            Text("·").foregroundStyle(.tertiary)
-                        }
-                        Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                if !row.contexts.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(row.contexts.prefix(2)) { ContextChip(context: $0, language: language) }
-                        if row.contexts.count > 2 {
-                            Text("+\(row.contexts.count - 2)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .help(row.contexts.dropFirst(2).map(\.title).joined(separator: "\n"))
-                        }
-                    }
-                }
-                if !row.roleNames.isEmpty || row.state != .unlinked {
-                    HStack(spacing: 8) {
-                        if !row.roleNames.isEmpty {
-                            Text(row.roleNames)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        if row.state != .unlinked {
-                            ArchiveStateLabel(state: row.state, language: language)
-                                .font(.caption)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: 130, alignment: .trailing)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .frame(width: CardMetrics.width, height: CardMetrics.height, alignment: .leading)
+        .clipped()
         .background(fill, in: RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
@@ -128,6 +87,25 @@ private struct FormCard: View {
         if isSelected { return Theme.accentSoft }
         if hovering { return Theme.raised }
         return Theme.surface
+    }
+
+    /// Facts that fit on two lines inside the fixed card. The rest is in the help tip.
+    private var facts: String {
+        var parts = [row.typeName]
+        if let measure { parts.append(measure) }
+        if let date = row.node.modifiedAt {
+            parts.append(date.formatted(.dateTime.day().month(.abbreviated).year().hour().minute()))
+        }
+        if !row.contexts.isEmpty {
+            parts.append(row.contexts.map(\.title).joined(separator: ", "))
+        }
+        if !row.roleNames.isEmpty { parts.append(row.roleNames) }
+        if row.state == .active { parts.append(L10n.text(.active, language)) }
+        if row.state == .archived { parts.append(L10n.text(.archived, language)) }
+        if row.relationNames != "—" { parts.append(row.relationNames) }
+        if row.featureNames != "—" { parts.append(row.featureNames) }
+        if row.node.isMissing { parts.append(L10n.text(.missing, language)) }
+        return parts.joined(separator: " · ")
     }
 
     private var measure: String? {

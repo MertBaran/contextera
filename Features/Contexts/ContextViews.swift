@@ -15,18 +15,19 @@ struct NewContextSheet: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 380)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.text(.cancel, language)) { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(L10n.text(.create, language)) {
+        .safeAreaInset(edge: .bottom) {
+            SheetActions(
+                cancelTitle: L10n.text(.cancel, language),
+                confirmTitle: L10n.text(.create, language),
+                confirmDisabled: kindID == nil || title.trimmingCharacters(in: .whitespaces).isEmpty,
+                onCancel: { dismiss() },
+                onConfirm: {
                     guard let kindID else { return }
                     onCreate(kindID, title)
                     dismiss()
                 }
-                .disabled(kindID == nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
+            )
+            .padding()
         }
     }
 }
@@ -53,6 +54,7 @@ struct KindPicker: View {
 
 struct ContextDetailView: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
     let context: ContextItem
     /// When set, related contexts open here instead of the sidebar. The graph uses this to grow the map.
     var onOpenContext: ((String) -> Void)? = nil
@@ -93,13 +95,13 @@ struct ContextDetailView: View {
                 Picker(model.t(.status), selection: Binding(
                     get: { context.status.id },
                     set: { id in
-                        guard let status = model.kind(context.kindID)?.statuses.first(where: { $0.id == id }) else { return }
+                        guard let status = contextState.kind(context.kindID)?.statuses.first(where: { $0.id == id }) else { return }
                         var updated = context
                         updated.status = status
                         Task { await model.updateContext(updated) }
                     }
                 )) {
-                    ForEach(model.kind(context.kindID)?.statuses ?? [context.status]) { status in
+                    ForEach(contextState.kind(context.kindID)?.statuses ?? [context.status]) { status in
                         Text(Self.statusTitle(status, model.language)).tag(status.id)
                     }
                 }
@@ -138,7 +140,7 @@ struct ContextDetailView: View {
                     }
                 }
 
-                let others = model.contexts.filter { $0.id != context.id }
+                let others = contextState.contexts.filter { $0.id != context.id }
                 if others.isEmpty {
                     Text(model.t(.noOtherContext))
                         .foregroundStyle(.secondary)
@@ -146,7 +148,7 @@ struct ContextDetailView: View {
                     HStack {
                         Picker(model.t(.relation), selection: $relationTypeID) {
                             Text(model.t(.relationPlaceholder)).tag(String?.none)
-                            ForEach(model.relationTypes) { type in
+                            ForEach(contextState.relationTypes) { type in
                                 Text(model.language.pick(en: type.label, tr: type.labelTR)).tag(Optional(type.id))
                             }
                         }
@@ -192,7 +194,7 @@ struct ContextDetailView: View {
         .sheet(isPresented: $pickingIcon) {
             IconPickerSheet(model: model, owner: IconOwner(kind: .context, ownerID: context.id))
         }
-        .task(id: "\(context.id)|\(model.revision)|\(model.featureRevision)") {
+        .task(id: "\(context.id)|\(contextState.revision)") {
             loaded = await model.contextRecord(context.id)
         }
         .onDisappear(perform: saveTitle)
@@ -254,6 +256,7 @@ private struct AssetLinkRow: View {
 
 struct LinkAssetsSheet: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
     let assetIDs: [String]
     @Environment(\.dismiss) private var dismiss
 
@@ -262,14 +265,14 @@ struct LinkAssetsSheet: View {
     @State private var roleID: String?
     @State private var newContextKindID: String?
     @State private var newContextTitle = ""
-    @State private var newRoleName = ""
-    @State private var newRoleOther = ""
+    @State private var newRoleEnglish = ""
+    @State private var newRoleTurkish = ""
     @State private var newRoleKeeps = false
 
     var body: some View {
         Form {
             Section {
-                ForEach(model.contexts) { context in
+                ForEach(contextState.contexts) { context in
                     Toggle(isOn: Binding(
                         get: { contextIDs.contains(context.id) },
                         set: { on in
@@ -283,19 +286,19 @@ struct LinkAssetsSheet: View {
                     Toggle(model.t(.includeDescendants), isOn: $includeDescendants)
                 }
                 Picker(model.t(.role), selection: $roleID) {
-                    ForEach(model.roles) { role in
+                    ForEach(contextState.roles) { role in
                         Text(model.language.pick(en: role.name, tr: role.nameTR)).tag(Optional(role.id))
                     }
                 }
                 .onAppear {
-                    if roleID == nil { roleID = model.roles.first?.id }
+                    if roleID == nil { roleID = contextState.roles.first?.id }
                 }
             } header: {
                 Text(assetIDs.count == 1 ? model.t(.oneItem) : String(format: model.t(.itemsCount), assetIDs.count.formatted()))
             }
 
             Section(model.t(.newContextSection)) {
-                KindPicker(kinds: model.kinds, language: model.language, kindID: $newContextKindID)
+                KindPicker(kinds: contextState.kinds, language: model.language, kindID: $newContextKindID)
                 HStack {
                     TextField(model.t(.title), text: $newContextTitle)
                     Button(model.t(.create)) {
@@ -312,32 +315,34 @@ struct LinkAssetsSheet: View {
             }
 
             Section(model.t(.newRoleSection)) {
-                NamePair(model: model, primary: $newRoleName, other: $newRoleOther, primaryLabel: model.t(.name))
+                TranslationField(model: model, label: model.t(.name), english: $newRoleEnglish, turkish: $newRoleTurkish)
                 HStack {
                     Toggle(model.t(.keepActive), isOn: $newRoleKeeps)
                     Spacer()
                     Button(model.t(.add)) {
-                        let pair = NamePair.stored(primary: newRoleName, other: newRoleOther, language: model.language)
+                        let english = newRoleEnglish
+                        let turkish = newRoleTurkish
                         Task {
-                            if let role = await model.createRole(en: pair.en, tr: pair.tr, archiveBehavior: newRoleKeeps ? .keep : .follow) {
+                            if let role = await model.createRole(en: english, tr: turkish, archiveBehavior: newRoleKeeps ? .keep : .follow) {
                                 roleID = role.id
-                                newRoleName = ""
-                                newRoleOther = ""
+                                newRoleEnglish = ""
+                                newRoleTurkish = ""
                             }
                         }
                     }
-                    .disabled(newRoleName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!model.language.hasText(en: newRoleEnglish, tr: newRoleTurkish))
                 }
             }
         }
         .formStyle(.grouped)
         .frame(minWidth: 440, minHeight: 420)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(model.t(.cancel)) { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(model.t(.link)) {
+        .safeAreaInset(edge: .bottom) {
+            SheetActions(
+                cancelTitle: model.t(.cancel),
+                confirmTitle: model.t(.link),
+                confirmDisabled: contextIDs.isEmpty || roleID == nil,
+                onCancel: { dismiss() },
+                onConfirm: {
                     guard let roleID, !contextIDs.isEmpty else { return }
                     let ids = model.expanding(assetIDs, descendants: includeDescendants)
                     let targets = Array(contextIDs)
@@ -346,27 +351,29 @@ struct LinkAssetsSheet: View {
                         dismiss()
                     }
                 }
-                .disabled(contextIDs.isEmpty || roleID == nil)
-            }
+            )
+            .padding()
         }
     }
 }
 
 struct AssetInspector: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
     let asset: FileNode
     var onOpenContext: ((String) -> Void)? = nil
     @State private var detail: AssetDetail?
     @State private var relations: [AssetRelation] = []
-    @State private var includeDescendants = false
     @State private var relating = false
+    @State private var linking = false
+    @State private var addingToSet = false
 
     var body: some View {
         Form {
             Section {
                 LabeledContent(model.t(.name), value: asset.name)
                 LabeledContent(model.t(.state)) {
-                    ArchiveStateLabel(state: model.archiveStates[asset.id] ?? .unlinked, language: model.language)
+                    ArchiveStateLabel(state: contextState.archiveStates[asset.id] ?? .unlinked, language: model.language)
                 }
             }
 
@@ -394,24 +401,38 @@ struct AssetInspector: View {
                 }
             }
 
+            Section {
+                Button(model.t(.linkToContexts)) { linking = true }
+                Button(model.t(.addToSet)) { addingToSet = true }
+            }
+
             Section(model.t(.features)) {
-                if asset.kind == .folder, !model.index.children(of: asset.id).isEmpty {
-                    Toggle(model.t(.includeDescendants), isOn: $includeDescendants)
-                }
                 FeatureAssignmentList(
                     model: model,
                     owner: .asset,
                     ownerID: asset.id,
-                    spreadIDs: includeDescendants ? model.descendantIDs(of: asset.id) : []
+                    allowsContents: asset.kind == .folder && !model.index.children(of: asset.id).isEmpty
                 )
             }
 
             Section(model.t(.relationsSection)) {
                 ForEach(relations) { relation in
-                    HStack {
-                        Text(model.language.pick(en: relation.label, tr: relation.labelTR))
-                            .foregroundStyle(.secondary)
-                        Text(relation.otherName).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(model.language.pick(en: relation.label, tr: relation.labelTR))
+                                .foregroundStyle(.secondary)
+                            Text(relation.otherName).lineLimit(1)
+                            Spacer()
+                            Button(model.t(.goToItem)) {
+                                Task { await model.revealAsset(relation.otherID) }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        if !relation.note.isEmpty {
+                            Text(relation.note)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Button(model.t(.relateFiles)) { relating = true }
@@ -430,7 +451,13 @@ struct AssetInspector: View {
         .sheet(isPresented: $relating) {
             RelateFileSheet(model: model, sourceID: asset.id)
         }
-        .task(id: model.revision) {
+        .sheet(isPresented: $linking) {
+            LinkAssetsSheet(model: model, assetIDs: [asset.id])
+        }
+        .sheet(isPresented: $addingToSet) {
+            AddToCollectionSheet(model: model, assetIDs: [asset.id])
+        }
+        .task(id: contextState.revision) {
             detail = await model.assetDetail(asset.id)
             relations = await model.assetRelations(of: asset.id)
         }

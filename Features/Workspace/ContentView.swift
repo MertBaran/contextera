@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
     @State private var showingNewContext = false
 
     var body: some View {
@@ -16,9 +17,28 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas)
         }
+        .frame(minWidth: 1000, minHeight: 680)
         .tint(Theme.accent)
         .containerBackground(Theme.canvas, for: .window)
         .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button {
+                    model.goBack()
+                } label: {
+                    Image(systemName: "chevron.backward")
+                }
+                .disabled(!model.canGoBack)
+                .keyboardShortcut("[", modifiers: .command)
+                .help(model.t(.back))
+                Button {
+                    model.goForward()
+                } label: {
+                    Image(systemName: "chevron.forward")
+                }
+                .disabled(!model.canGoForward)
+                .keyboardShortcut("]", modifiers: .command)
+                .help(model.t(.forward))
+            }
             if showsViews {
                 ToolbarItem(placement: .principal) {
                     PillSwitcher(options: AppView.shown, selection: $model.currentView) { view in
@@ -28,7 +48,7 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showingNewContext) {
-            NewContextSheet(kinds: model.kinds, language: model.language) { kindID, title in
+            NewContextSheet(kinds: contextState.kinds, language: model.language) { kindID, title in
                 Task { await model.createContext(kindID: kindID, title: title) }
             }
         }
@@ -41,6 +61,7 @@ struct ContentView: View {
             Text(model.say(model.actionError ?? ""))
         }
         .task { await model.start() }
+        .background(FocusResign())
     }
 
     @ViewBuilder
@@ -92,6 +113,8 @@ struct ContentView: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
+        panel.resolvesAliases = true
+        panel.treatsFilePackagesAsDirectories = true
 
         guard panel.runModal() == .OK else { return }
         let urls = panel.urls
@@ -106,8 +129,11 @@ struct ContentView: View {
 private struct Sidebar: View {
     @ObservedObject var model: AppModel
     @ObservedObject var activity: Activity
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var collectionState: CollectionsModel
     let onAddWorkspace: () -> Void
     let onNewContext: () -> Void
+    @Environment(\.openWindow) private var openWindow
 
     @State private var renaming: Workspace?
     @State private var newName = ""
@@ -115,10 +141,12 @@ private struct Sidebar: View {
     @State private var editingSet: CollectionItem?
     @State private var childContextParent: String?
     @State private var relatingSet: String?
-    @State private var relatingFile: String?
+    @State private var relatingFile: RowTarget?
     @State private var addingContexts: [String]?
     @State private var setForNewContext: String?
     @State private var iconOwner: IconOwner?
+    @State private var deletingSet: CollectionItem?
+    @State private var deletingContext: ContextItem?
 
     var body: some View {
         List(selection: $model.sidebarSelection) {
@@ -154,7 +182,11 @@ private struct Sidebar: View {
             }
 
             Section {
-                let branches = model.structureBranches()
+                let branches = model.structureBranches(
+                    contexts: contextState.contexts,
+                    collections: collectionState.collections,
+                    members: collectionState.members
+                )
                 if branches.isEmpty {
                     Text(model.t(.noContexts))
                         .foregroundStyle(.secondary)
@@ -166,7 +198,9 @@ private struct Sidebar: View {
                 }
             } header: {
                 HStack {
-                    Text(model.t(.sets))
+                    Text(model.t(.setsAndContexts))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Spacer()
                     Menu {
                         Button(model.t(.newSet)) {
@@ -186,14 +220,13 @@ private struct Sidebar: View {
         .scrollContentBackground(.hidden)
         .background(Theme.sidebar)
         .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                LanguagePicker(model: model)
-                SettingsLink {
-                    Label(model.t(.kindsRolesRelations), systemImage: "slider.horizontal.3")
-                        .font(.callout)
-                }
-                .buttonStyle(.borderless)
+            Button {
+                openWindow(id: "definitions")
+            } label: {
+                Label(model.t(.definitions), systemImage: "slider.horizontal.3")
+                    .font(.callout)
             }
+            .buttonStyle(.borderless)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,7 +247,7 @@ private struct Sidebar: View {
             )
         }
         .sheet(isPresented: Binding(get: { childContextParent != nil }, set: { if !$0 { childContextParent = nil } })) {
-            NewContextSheet(kinds: model.kinds, language: model.language) { kindID, title in
+            NewContextSheet(kinds: contextState.kinds, language: model.language) { kindID, title in
                 let parent = childContextParent
                 Task { await model.createContext(kindID: kindID, title: title, parentID: parent) }
             }
@@ -225,7 +258,7 @@ private struct Sidebar: View {
             }
         }
         .sheet(isPresented: Binding(get: { setForNewContext != nil }, set: { if !$0 { setForNewContext = nil } })) {
-            NewContextSheet(kinds: model.kinds, language: model.language) { kindID, title in
+            NewContextSheet(kinds: contextState.kinds, language: model.language) { kindID, title in
                 let setID = setForNewContext
                 Task {
                     if let created = await model.createContext(kindID: kindID, title: title, select: false), let setID {
@@ -241,10 +274,28 @@ private struct Sidebar: View {
         .sheet(item: $iconOwner) { owner in
             IconPickerSheet(model: model, owner: owner)
         }
-        .sheet(isPresented: Binding(get: { relatingFile != nil }, set: { if !$0 { relatingFile = nil } })) {
-            if let relatingFile {
-                RelateFileSheet(model: model, sourceID: relatingFile)
+        .sheet(item: $relatingFile) { target in
+            RelateFileSheet(model: model, sourceID: target.id)
+        }
+        .confirmationDialog(
+            deletingSet.map { String(format: model.t(.deleteSetTitle), $0.name) } ?? "",
+            isPresented: Binding(get: { deletingSet != nil }, set: { if !$0 { deletingSet = nil } })
+        ) {
+            Button(model.t(.delete), role: .destructive) {
+                if let deletingSet { Task { await model.deleteCollection(deletingSet.id) } }
             }
+        } message: {
+            Text(model.t(.deleteSetMessage))
+        }
+        .confirmationDialog(
+            deletingContext.map { String(format: model.t(.deleteNamed), $0.title) } ?? "",
+            isPresented: Binding(get: { deletingContext != nil }, set: { if !$0 { deletingContext = nil } })
+        ) {
+            Button(model.t(.delete), role: .destructive) {
+                if let deletingContext { Task { await model.deleteContext(deletingContext) } }
+            }
+        } message: {
+            Text(model.t(.deleteContextMessage))
         }
         .confirmationDialog(
             model.t(.removeWorkspaceTitle),
@@ -280,6 +331,7 @@ private struct Sidebar: View {
     private func structureMenu(_ branch: StructureBranch) -> some View {
         switch branch.kind {
         case .collection(let id):
+            Button(model.t(.viewDetails)) { model.sidebarSelection = branch.selection }
             Button(model.t(.newChildSet)) {
                 editingSet = CollectionItem(id: "", name: "", description: "", parentID: id)
             }
@@ -290,21 +342,28 @@ private struct Sidebar: View {
             .disabled(model.browserSelection.isEmpty)
             Button(model.t(.relateSets)) { relatingSet = id }
             Button(model.t(.chooseIcon)) { iconOwner = IconOwner(kind: .collection, ownerID: id) }
-            if let collection = model.collection(id) {
+            if let collection = collectionState.item(id) {
                 Button(model.t(.rename)) { editingSet = collection }
             }
             Divider()
-            Button(model.t(.delete), role: .destructive) { Task { await model.deleteCollection(id) } }
+            Button(model.t(.deleteSet), role: .destructive) {
+                if let collection = collectionState.item(id) { deletingSet = collection }
+            }
         case .context(let id):
+            Button(model.t(.viewDetails)) { model.sidebarSelection = branch.selection }
             Button(model.t(.newChildContext)) { childContextParent = id }
             Button(model.t(.addToSet)) { addingContexts = [id] }
             Button(model.t(.chooseIcon)) { iconOwner = IconOwner(kind: .context, ownerID: id) }
-            if let context = model.contexts.first(where: { $0.id == id }) {
+            if let context = contextState.contexts.first(where: { $0.id == id }) {
                 Divider()
-                Button(model.t(.deleteContext), role: .destructive) { Task { await model.deleteContext(context) } }
+                Button(model.t(.deleteContext), role: .destructive) { deletingContext = context }
             }
         case .asset(let id):
-            Button(model.t(.relateFiles)) { relatingFile = id }
+            Button(model.t(.viewDetails)) { model.sidebarSelection = branch.selection }
+            Button(model.t(.relateFiles)) {
+                let fileID = id
+                DispatchQueue.main.async { relatingFile = RowTarget(id: fileID) }
+            }
             if let node = model.index.byID[id], !node.isMissing {
                 Button(model.t(.open)) { NSWorkspace.shared.open(node.url) }
                 Button(model.t(.showInFinder)) { NSWorkspace.shared.activateFileViewerSelecting([node.url]) }
@@ -449,19 +508,18 @@ private struct WorkspaceView: View {
     @ObservedObject var model: AppModel
     let workspace: Workspace
 
-    /// Folder shown by the table; nil is the root.
-    @State private var folderID: String?
+    /// Folder shown by the table; nil is the root. Kept on the model so Back can restore it.
     @State private var selection = Set<String>()
     @State private var sortOrder: [KeyPathComparator<FileRow>] = []
     @SceneStorage("fileColumns") private var columns = TableColumnCustomization<FileRow>()
     @State private var linkRequest: LinkRequest?
     @State private var addingToSet: [String]?
-    @State private var relatingFile: String?
+    @State private var relatingFile: RowTarget?
     @State private var showingInspector = false
     @State private var previewURL: URL?
 
     private var currentFolderID: String? {
-        guard let folderID, model.index.byID[folderID] != nil else { return nil }
+        guard let folderID = model.browseFolderID, model.index.byID[folderID] != nil else { return nil }
         return folderID
     }
 
@@ -498,8 +556,17 @@ private struct WorkspaceView: View {
                     .onKeyPress(.space) { quickLook() }
                     .card()
             case .graph:
-                GraphView(model: model, onOpenAsset: { open([$0]) })
-                    .card()
+                GraphView(
+                    model: model,
+                    place: model.children(of: currentFolderID).map { .file($0) },
+                    detailFollowsSelection: false,
+                    detailOpen: showingInspector,
+                    onInspect: { showingInspector = true },
+                    onCloseDetail: { showingInspector = false },
+                    onOpenAsset: { open([$0]) }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .card()
             }
         }
         .padding(.horizontal, 20)
@@ -507,19 +574,33 @@ private struct WorkspaceView: View {
         .padding(.bottom, 16)
         .onChange(of: model.currentView) { selection = [] }
         .onChange(of: selection) { model.browserSelection = selection }
+        .onChange(of: model.pendingSelection) { ids in
+            guard !ids.isEmpty else { return }
+            selection = ids
+            showingInspector = true
+            model.pendingSelection = []
+        }
+        .onAppear {
+            if !model.pendingSelection.isEmpty {
+                selection = model.pendingSelection
+                showingInspector = true
+                model.pendingSelection = []
+            }
+        }
         .sheet(item: $linkRequest) { request in
             LinkAssetsSheet(model: model, assetIDs: request.assetIDs)
         }
         .sheet(isPresented: Binding(get: { addingToSet != nil }, set: { if !$0 { addingToSet = nil } })) {
             AddToCollectionSheet(model: model, assetIDs: addingToSet ?? [])
         }
-        .sheet(isPresented: Binding(get: { relatingFile != nil }, set: { if !$0 { relatingFile = nil } })) {
-            if let relatingFile {
-                RelateFileSheet(model: model, sourceID: relatingFile)
-            }
+        .sheet(item: $relatingFile) { target in
+            RelateFileSheet(model: model, sourceID: target.id)
         }
         .quickLookPreview($previewURL, in: selectedNodes.filter { $0.kind != .folder && !$0.isMissing }.map(\.url))
-        .inspector(isPresented: $showingInspector) {
+        .inspector(isPresented: Binding(
+            get: { showingInspector && model.currentView != .graph },
+            set: { showingInspector = $0 }
+        )) {
             Group {
                 if selection.count == 1, let node = selectedNodes.first {
                     AssetInspector(model: model, asset: node)
@@ -563,14 +644,14 @@ private struct WorkspaceView: View {
                 }
                 .disabled(selection.isEmpty)
                 .help(model.t(.linkHelp))
-
-                Button {
-                    showingInspector.toggle()
-                } label: {
-                    Label(model.t(.info), systemImage: "info.circle")
-                }
-                .help(model.t(.infoHelp))
             }
+
+            Button {
+                showingInspector.toggle()
+            } label: {
+                Label(model.t(.info), systemImage: "info.circle")
+            }
+            .help(model.t(.infoHelp))
 
             Button {
                 Task { await model.rescan(workspace.id) }
@@ -630,6 +711,10 @@ private struct WorkspaceView: View {
     private func itemMenu(_ ids: Set<String>) -> some View {
         let nodes = ids.compactMap { model.index.byID[$0] }
         if !nodes.isEmpty {
+            Button(model.t(.viewDetails)) {
+                selection = ids
+                showingInspector = true
+            }
             Button(model.t(.open)) { open(nodes) }
                 .disabled(nodes.allSatisfy(\.isMissing))
             if nodes.count == 1, let folder = nodes.first, folder.kind == .folder, browsesFolders {
@@ -646,7 +731,10 @@ private struct WorkspaceView: View {
             }
             Button(model.t(.addToSet)) { addingToSet = Array(ids) }
             if nodes.count == 1, let node = nodes.first {
-                Button(model.t(.relateFiles)) { relatingFile = node.id }
+                Button(model.t(.relateFiles)) {
+                    let fileID = node.id
+                    DispatchQueue.main.async { relatingFile = RowTarget(id: fileID) }
+                }
                     .disabled(node.isMissing)
             }
             Button(model.t(.showInFinder)) {
@@ -674,7 +762,7 @@ private struct WorkspaceView: View {
 
     private func enter(_ id: String?) {
         selection = []
-        folderID = id
+        model.openFolder(id)
     }
 
     private func open(_ nodes: [FileNode]) {
@@ -743,6 +831,38 @@ private struct ScanStatusView: View {
         let items = String(format: model.t(.itemsCount), status.itemCount.formatted())
         guard let remaining = status.remaining else { return "\(items) · \(model.t(.estimating))" }
         return "\(items) · \(String(format: model.t(.remaining), L10n.duration(remaining, model.language)))"
+    }
+}
+
+/// Ends text editing when the click lands outside the field that has focus.
+struct FocusResign: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ResignView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ResignView: NSView {
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                guard let self, let window = event.window, window == self.window,
+                      let responder = window.firstResponder as? NSView else { return event }
+                let point = responder.convert(event.locationInWindow, from: nil)
+                if !responder.bounds.contains(point) {
+                    window.makeFirstResponder(nil)
+                }
+                return event
+            }
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
     }
 }
 

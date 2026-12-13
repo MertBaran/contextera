@@ -4,24 +4,25 @@ import SwiftUI
 
 struct FeaturesPane: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var features: FeatureCatalog
     @State private var selection: String?
-    @State private var newPrimary = ""
-    @State private var newOther = ""
+    @State private var newEnglish = ""
+    @State private var newTurkish = ""
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
                 List(selection: $selection) {
-                    ForEach(model.features.templates) { template in
+                    ForEach(features.templates) { template in
                         Label(model.language.pick(en: template.name, tr: template.nameTR), systemImage: "square.grid.3x3")
                             .tag(template.id)
                     }
                 }
                 .listStyle(.sidebar)
                 VStack(spacing: 6) {
-                    NamePair(model: model, primary: $newPrimary, other: $newOther, primaryLabel: model.t(.newTemplate), onSubmit: add)
+                    TranslationField(model: model, label: model.t(.newTemplate), english: $newEnglish, turkish: $newTurkish, showsLabel: false, onSubmit: add)
                     Button(model.t(.add), action: add)
-                        .disabled(newPrimary.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!model.language.hasText(en: newEnglish, tr: newTurkish))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(8)
@@ -29,9 +30,9 @@ struct FeaturesPane: View {
             .frame(minWidth: 200, maxWidth: 240)
 
             Group {
-                if let id = selection, let template = model.features.templates.first(where: { $0.id == id }) {
+                if let id = selection, let template = features.templates.first(where: { $0.id == id }) {
                     TemplateEditor(model: model, template: template)
-                        .id("\(template.id)|\(model.language.rawValue)")
+                        .id(template.id)
                 } else {
                     ContentUnavailableView(model.t(.noTemplatesYet), systemImage: "square.grid.3x3",
                                            description: Text(model.t(.featuresHint)))
@@ -42,12 +43,13 @@ struct FeaturesPane: View {
     }
 
     private func add() {
-        let pair = NamePair.stored(primary: newPrimary, other: newOther, language: model.language)
+        let english = newEnglish
+        let turkish = newTurkish
         Task {
-            if let id = await model.features.create(en: pair.en, tr: pair.tr) {
+            if let id = await model.features.create(en: english, tr: turkish) {
                 selection = id
-                newPrimary = ""
-                newOther = ""
+                newEnglish = ""
+                newTurkish = ""
             }
         }
     }
@@ -56,23 +58,24 @@ struct FeaturesPane: View {
 private struct TemplateEditor: View {
     @ObservedObject var model: AppModel
     let template: FeatureTemplate
-    @State private var primary: String
-    @State private var other: String
+    @State private var english: String
+    @State private var turkish: String
     @State private var fields: [FeatureField]
+    @State private var uses: [FeatureUse] = []
+    @State private var showingUses = false
 
     init(model: AppModel, template: FeatureTemplate) {
         self.model = model
         self.template = template
-        let names = NamePair.fields(en: template.name, tr: template.nameTR, language: model.language)
-        _primary = State(initialValue: names.primary)
-        _other = State(initialValue: names.other)
+        _english = State(initialValue: template.name)
+        _turkish = State(initialValue: template.nameTR)
         _fields = State(initialValue: template.fields)
     }
 
     var body: some View {
         Form {
             Section {
-                NamePair(model: model, primary: $primary, other: $other, primaryLabel: model.t(.name), onSubmit: save)
+                TranslationField(model: model, label: model.t(.name), english: $english, turkish: $turkish, onSubmit: save)
                 Button(model.t(.save), action: save)
             }
             Section {
@@ -95,19 +98,33 @@ private struct TemplateEditor: View {
             }
             Section {
                 Button(model.t(.deleteTemplate), role: .destructive) {
-                    Task { await model.features.delete(template.id) }
+                    Task {
+                        let found = await model.featureTemplateUses(template.id)
+                        if found.isEmpty {
+                            await model.features.delete(template.id)
+                        } else {
+                            uses = found
+                            showingUses = true
+                        }
+                    }
                 }
             }
         }
         .formStyle(.grouped)
-        .onDisappear(perform: save)
+        .sheet(isPresented: $showingUses) {
+            FeatureUseSheet(model: model, uses: uses, onRemove: {
+                Task {
+                    await model.features.delete(template.id, removeUses: true)
+                    showingUses = false
+                }
+            }, onKeep: { showingUses = false })
+        }
     }
 
     private func save() {
-        let names = NamePair.stored(primary: primary, other: other, language: model.language)
         var updated = template
-        updated.name = names.en
-        updated.nameTR = names.tr
+        updated.name = english
+        updated.nameTR = turkish
         updated.fields = fields.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty || !$0.titleTR.trimmingCharacters(in: .whitespaces).isEmpty }
         let unchanged = updated.name == template.name && updated.nameTR == template.nameTR && updated.fields == template.fields
         guard !unchanged else { return }
@@ -119,23 +136,23 @@ private struct FieldEditor: View {
     @ObservedObject var model: AppModel
     @Binding var field: FeatureField
     let onDelete: () -> Void
-    @State private var primary: String
-    @State private var other: String
+    @State private var english: String
+    @State private var turkish: String
+    @State private var uses: [FeatureUse] = []
+    @State private var showingUses = false
 
     init(model: AppModel, field: Binding<FeatureField>, onDelete: @escaping () -> Void) {
         self.model = model
         _field = field
         self.onDelete = onDelete
-        let names = NamePair.fields(en: field.wrappedValue.title, tr: field.wrappedValue.titleTR, language: model.language)
-        _primary = State(initialValue: names.primary)
-        _other = State(initialValue: names.other)
+        _english = State(initialValue: field.wrappedValue.title)
+        _turkish = State(initialValue: field.wrappedValue.titleTR)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                TextField(model.t(.field), text: $primary)
-                    .onSubmit(commitNames)
+                TranslationField(model: model, label: model.t(.field), english: $english, turkish: $turkish, showsLabel: false, onSubmit: commitNames)
                 Picker(model.t(.fieldType), selection: $field.type) {
                     Text(model.t(.typeText)).tag(FeatureFieldType.text)
                     Text(model.t(.typeNumber)).tag(FeatureFieldType.number)
@@ -146,12 +163,8 @@ private struct FieldEditor: View {
                 .labelsHidden()
                 .frame(width: 110)
                 Toggle(model.t(.required), isOn: $field.isRequired)
-                IconButton(symbol: "minus.circle", help: model.t(.deleteField), action: onDelete)
+                IconButton(symbol: "minus.circle", help: model.t(.deleteField), action: askDelete)
             }
-            TextField(NamePair.otherName(model.language), text: $other)
-                .font(.caption)
-                .help(model.t(.sameIfEmpty))
-                .onSubmit(commitNames)
             if field.type == .list {
                 Toggle(model.t(.multiple), isOn: $field.allowsMultiple)
                 OptionList(model: model, options: $field.options)
@@ -162,22 +175,40 @@ private struct FieldEditor: View {
                 Text(model.t(.tableNeedsColumn)).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .onChange(of: primary) { commitNames() }
-        .onChange(of: other) { commitNames() }
+        .onChange(of: english) { commitNames() }
+        .onChange(of: turkish) { commitNames() }
+        .sheet(isPresented: $showingUses) {
+            FeatureUseSheet(model: model, uses: uses, onRemove: {
+                let id = field.id
+                Task {
+                    await model.features.deleteField(id)
+                    onDelete()
+                    showingUses = false
+                }
+            }, onKeep: { showingUses = false })
+        }
+    }
+
+    private func askDelete() {
+        let id = field.id
+        Task {
+            let found = await model.featureFieldUses(id)
+            if found.isEmpty { onDelete() }
+            else { uses = found; showingUses = true }
+        }
     }
 
     private func commitNames() {
-        let names = NamePair.stored(primary: primary, other: other, language: model.language)
-        field.title = names.en
-        field.titleTR = names.tr
+        field.title = english
+        field.titleTR = turkish
     }
 }
 
 private struct OptionList: View {
     @ObservedObject var model: AppModel
     @Binding var options: [FeatureOption]
-    @State private var primary = ""
-    @State private var other = ""
+    @State private var english = ""
+    @State private var turkish = ""
 
     var body: some View {
         ForEach(options) { option in
@@ -191,16 +222,14 @@ private struct OptionList: View {
             }
         }
         HStack {
-            TextField(model.t(.addOption), text: $primary)
-            TextField(NamePair.otherName(model.language), text: $other)
+            TranslationField(model: model, label: model.t(.addOption), english: $english, turkish: $turkish, showsLabel: false)
             Button(model.t(.add)) {
-                let names = NamePair.stored(primary: primary, other: other, language: model.language)
-                guard Bilingual.make(en: names.en, tr: names.tr) != nil, options.count < FeatureLimits.options else { return }
-                options.append(FeatureOption(id: UUID().uuidString, label: names.en, labelTR: names.tr))
-                primary = ""
-                other = ""
+                guard Bilingual.make(en: english, tr: turkish) != nil, options.count < FeatureLimits.options else { return }
+                options.append(FeatureOption(id: UUID().uuidString, label: english, labelTR: turkish))
+                english = ""
+                turkish = ""
             }
-            .disabled(primary.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(!model.language.hasText(en: english, tr: turkish))
         }
     }
 }
@@ -227,16 +256,15 @@ private struct ColumnEditor: View {
     @ObservedObject var model: AppModel
     @Binding var column: FeatureColumn
     let onDelete: () -> Void
-    @State private var primary: String
-    @State private var other: String
+    @State private var english: String
+    @State private var turkish: String
 
     init(model: AppModel, column: Binding<FeatureColumn>, onDelete: @escaping () -> Void) {
         self.model = model
         _column = column
         self.onDelete = onDelete
-        let names = NamePair.fields(en: column.wrappedValue.title, tr: column.wrappedValue.titleTR, language: model.language)
-        _primary = State(initialValue: names.primary)
-        _other = State(initialValue: names.other)
+        _english = State(initialValue: column.wrappedValue.title)
+        _turkish = State(initialValue: column.wrappedValue.titleTR)
     }
 
     var body: some View {
@@ -248,11 +276,7 @@ private struct ColumnEditor: View {
                 Spacer()
                 IconButton(symbol: "minus.circle", help: model.t(.delete), action: onDelete)
             }
-            TextField(model.t(.columnName), text: $primary)
-                .textFieldStyle(.roundedBorder)
-            TextField(NamePair.otherName(model.language), text: $other)
-                .textFieldStyle(.roundedBorder)
-                .help(model.t(.sameIfEmpty))
+            TranslationField(model: model, label: model.t(.columnName), english: $english, turkish: $turkish, showsLabel: false)
             Picker(model.t(.fieldType), selection: $column.type) {
                 Text(model.t(.typeText)).tag(FeatureFieldType.text)
                 Text(model.t(.typeNumber)).tag(FeatureFieldType.number)
@@ -267,14 +291,13 @@ private struct ColumnEditor: View {
         .padding(8)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.smallRadius))
         .overlay(RoundedRectangle(cornerRadius: Theme.smallRadius).strokeBorder(Theme.hairline))
-        .onChange(of: primary) { commit() }
-        .onChange(of: other) { commit() }
+        .onChange(of: english) { commit() }
+        .onChange(of: turkish) { commit() }
     }
 
     private func commit() {
-        let names = NamePair.stored(primary: primary, other: other, language: model.language)
-        column.title = names.en
-        column.titleTR = names.tr
+        column.title = english
+        column.titleTR = turkish
     }
 }
 
@@ -282,33 +305,57 @@ private struct ColumnEditor: View {
 
 struct FeatureAssignmentList: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var features: FeatureCatalog
     let owner: FeatureOwner
     let ownerID: String
-    /// Other owners that receive the same assignment and values, such as the contents of a folder.
-    var spreadIDs: [String] = []
+    /// A folder can pass its templates on to the items inside it.
+    var allowsContents = false
 
     @State private var assignments: [FeatureAssignment] = []
     @State private var draft: [String: [String: String]] = [:]
     @State private var dirty = false
     @State private var templateToAdd: String?
+    @State private var includeContents = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if model.features.templates.isEmpty {
+            if features.templates.isEmpty {
                 Text(model.t(.noFeatureTemplates))
                     .foregroundStyle(.secondary)
             }
+            if allowsContents {
+                Toggle(model.t(.includeDescendants), isOn: Binding(
+                    get: { includeContents },
+                    set: { on in
+                        includeContents = on
+                        let ids = on ? model.descendantIDs(of: ownerID) : []
+                        let templates = assignments.map(\.templateID)
+                        Task {
+                            await model.features.setIncludesContents(on, owner: owner, ownerID: ownerID)
+                            if on {
+                                for template in templates {
+                                    await model.features.spread(template, from: ownerID, to: ids)
+                                }
+                            }
+                        }
+                    }
+                ))
+                Text(model.t(.includeContentsHelp))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(assignments) { assignment in
-                if let template = model.features.templates.first(where: { $0.id == assignment.templateID }) {
+                if let template = features.templates.first(where: { $0.id == assignment.templateID }) {
                     AssignmentCard(
                         model: model,
                         template: template,
                         values: binding(for: template.id),
                         onRemove: { remove(template.id) }
                     )
+                    .id(template.fields.map(\.id).joined(separator: "|"))
                 }
             }
-            let available = model.features.templates.filter { template in !assignments.contains { $0.templateID == template.id } }
+            let available = features.templates.filter { template in !assignments.contains { $0.templateID == template.id } }
             HStack {
                 Spacer()
                 Button(model.t(.save)) { Task { await save() } }
@@ -325,12 +372,12 @@ struct FeatureAssignmentList: View {
                     Button(model.t(.addTemplate)) {
                         guard let templateToAdd else { return }
                         let id = templateToAdd
+                        let include = includeContents
                         self.templateToAdd = nil
                         Task {
-                            await save()
-                            await model.features.assign(id, to: owner, ownerID: ownerID)
-                            for extra in spreadIDs {
-                                await model.features.assign(id, to: owner, ownerID: extra)
+                            await model.features.assign(id, to: owner, ownerID: ownerID, includesContents: include)
+                            if include {
+                                await model.features.spread(id, from: ownerID, to: model.descendantIDs(of: ownerID))
                             }
                         }
                     }
@@ -338,8 +385,7 @@ struct FeatureAssignmentList: View {
                 }
             }
         }
-        .task(id: "\(ownerID)|\(model.featureRevision)") { await reload() }
-        .onDisappear { Task { await save() } }
+        .task(id: "\(ownerID)|\(features.revision)") { await reload() }
     }
 
     private func binding(for templateID: String) -> Binding<[String: String]> {
@@ -354,30 +400,44 @@ struct FeatureAssignmentList: View {
 
     private func reload() async {
         let loaded = await model.features.assignments(owner, ownerID)
+        guard !Task.isCancelled else { return }
         assignments = loaded
+        if !loaded.isEmpty {
+            includeContents = loaded.contains { $0.includesContents }
+        }
         guard !dirty else { return }
         var next: [String: [String: String]] = [:]
-        for assignment in loaded { next[assignment.templateID] = assignment.values }
+        for assignment in loaded {
+            var values = assignment.values
+            if let template = features.templates.first(where: { $0.id == assignment.templateID }) {
+                for field in template.fields where values[field.id] == nil {
+                    values[field.id] = ""
+                }
+            }
+            next[assignment.templateID] = values
+        }
         draft = next
     }
 
     private func save() async {
         guard dirty else { return }
         dirty = false
+        let include = includeContents
+        let templates = assignments.map(\.templateID)
         for assignment in assignments {
             guard let values = draft[assignment.templateID] else { continue }
             await model.features.setValues(values, owner: owner, ownerID: ownerID, templateID: assignment.templateID)
-            for extra in spreadIDs {
-                await model.features.setValues(values, owner: owner, ownerID: extra, templateID: assignment.templateID)
+        }
+        if include {
+            let ids = model.descendantIDs(of: ownerID)
+            for template in templates {
+                await model.features.spread(template, from: ownerID, to: ids)
             }
         }
     }
 
     private func remove(_ templateID: String) {
-        Task {
-            await save()
-            await model.features.unassign(templateID, from: owner, ownerID: ownerID)
-        }
+        Task { await model.features.unassign(templateID, from: owner, ownerID: ownerID) }
     }
 }
 
@@ -456,8 +516,11 @@ private struct FieldValueEditor: View {
             TextField(model.t(.typeText), text: $text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
         case .number:
-            TextField(model.t(.typeNumber), text: $text)
-                .textFieldStyle(.roundedBorder)
+            TextField(model.t(.typeNumber), text: Binding(
+                get: { text },
+                set: { text = FeatureValues.filteredNumber($0) }
+            ))
+            .textFieldStyle(.roundedBorder)
         case .date:
             if let date = FeatureValues.day(text) {
                 HStack {
@@ -526,11 +589,7 @@ private struct TableValueEditor: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 6) {
                     ForEach(field.columns) { column in
-                        TextField("", text: Binding(
-                            get: { row[column.id] ?? "" },
-                            set: { update(row: index, column: column.id, value: $0) }
-                        ))
-                        .textFieldStyle(.roundedBorder)
+                        tableCell(column: column, row: row, index: index)
                     }
                     Button { remove(index) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
@@ -541,6 +600,48 @@ private struct TableValueEditor: View {
                 write(rows + [[:]])
             }
             .disabled(rows.count >= FeatureLimits.rows)
+        }
+    }
+
+    @ViewBuilder
+    private func tableCell(column: FeatureColumn, row: [String: String], index: Int) -> some View {
+        let value = row[column.id] ?? ""
+        switch column.type {
+        case .number:
+            TextField(model.t(.typeNumber), text: Binding(
+                get: { value },
+                set: { update(row: index, column: column.id, value: FeatureValues.filteredNumber($0)) }
+            ))
+            .textFieldStyle(.roundedBorder)
+        case .date:
+            if let date = FeatureValues.day(value) {
+                DatePicker(model.t(.typeDate), selection: Binding(
+                    get: { date },
+                    set: { update(row: index, column: column.id, value: FeatureValues.dayString($0)) }
+                ), displayedComponents: .date)
+                .labelsHidden()
+            } else {
+                Button(model.t(.setDate)) {
+                    update(row: index, column: column.id, value: FeatureValues.dayString(Date()))
+                }
+            }
+        case .list:
+            Picker(model.t(.choose), selection: Binding(
+                get: { value.isEmpty ? nil : value },
+                set: { update(row: index, column: column.id, value: $0 ?? "") }
+            )) {
+                Text(model.t(.choose)).tag(String?.none)
+                ForEach(column.options) { option in
+                    Text(model.language.pick(en: option.label, tr: option.labelTR)).tag(Optional(option.id))
+                }
+            }
+            .labelsHidden()
+        default:
+            TextField("", text: Binding(
+                get: { value },
+                set: { update(row: index, column: column.id, value: $0) }
+            ))
+            .textFieldStyle(.roundedBorder)
         }
     }
 
@@ -562,5 +663,55 @@ private struct TableValueEditor: View {
         guard let data = try? JSONSerialization.data(withJSONObject: rows),
               let encoded = String(data: data, encoding: .utf8) else { return }
         text = encoded == "[]" ? "" : encoded
+    }
+}
+
+private struct FeatureUseSheet: View {
+    @ObservedObject var model: AppModel
+    let uses: [FeatureUse]
+    let onRemove: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(String(format: model.t(.featureUsedTitle), uses.count))
+                .font(.headline)
+            Text(model.t(.featureUsedMessage))
+                .foregroundStyle(.secondary)
+            List(uses) { use in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ownerTitle(use.owner))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(use.name).lineLimit(1)
+                    if !use.value.isEmpty {
+                        Text(use.value)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+            }
+            .frame(minHeight: 180)
+            HStack {
+                Button(model.t(.keepAsIs), action: onKeep)
+                Spacer()
+                Button(model.t(.removeFromAll), role: .destructive, action: onRemove)
+            }
+        }
+        .padding(16)
+        .frame(width: 440, height: 420)
+    }
+
+    private func ownerTitle(_ owner: String) -> String {
+        switch owner {
+        case FeatureOwner.asset.rawValue: return model.t(.assets)
+        case FeatureOwner.context.rawValue: return model.t(.context)
+        case FeatureOwner.kind.rawValue: return model.t(.kind)
+        case FeatureOwner.status.rawValue: return model.t(.status)
+        case FeatureOwner.role.rawValue: return model.t(.role)
+        case FeatureOwner.relation.rawValue: return model.t(.relation)
+        default: return owner
+        }
     }
 }

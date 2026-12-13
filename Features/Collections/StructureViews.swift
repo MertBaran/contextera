@@ -7,16 +7,30 @@ import UniformTypeIdentifiers
 /// Form, Tree and Graph for one set or one context. Its children are the rows, the way a folder's children are.
 struct StructureBrowser: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var collectionState: CollectionsModel
+    @EnvironmentObject private var features: FeatureCatalog
     let selection: SidebarSelection
     let onOpenFile: (FileNode) -> Void
 
     @State private var picked = Set<String>()
     @State private var adding: [String]?
-    @State private var relating: String?
+    @State private var relating: RowTarget?
     @State private var childContext = false
     @State private var showingInfo = false
+    @State private var deletingSet: CollectionItem?
+    @State private var deletingContext: ContextItem?
+    @SceneStorage("structureColumns") private var structureColumns = TableColumnCustomization<StructureRow>()
 
-    private var entries: [BrowseEntry] { model.entries(in: selection) }
+    private var entries: [BrowseEntry] {
+        model.entries(
+            in: selection,
+            contexts: contextState.contexts,
+            links: contextState.allLinks,
+            collections: collectionState.collections,
+            members: collectionState.members
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,9 +43,14 @@ struct StructureBrowser: View {
             case .graph:
                 GraphView(
                     model: model,
-                    focusContextIDs: model.graphContextIDs(for: selection),
+                    place: entries,
+                    detailFollowsSelection: false,
+                    detailOpen: false,
+                    onInspect: { showingInfo = true },
+                    onSelect: { if let id = $0 { picked = [id] } },
                     onOpenAsset: onOpenFile
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .card()
             case .table:
                 // Tree covers the table until that view comes back.
@@ -41,18 +60,39 @@ struct StructureBrowser: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 16)
+        .onAppear { showingInfo = true }
         .onChange(of: picked) { model.browserSelection = picked }
         .sheet(item: addingSheet) { target in
             AddToCollectionSheet(model: model, assetIDs: target.ids)
         }
-        .sheet(item: relatingSheet) { target in
+        .sheet(item: $relating) { target in
             RelateFileSheet(model: model, sourceID: target.id)
         }
         .sheet(isPresented: $childContext) {
-            NewContextSheet(kinds: model.kinds, language: model.language) { kindID, title in
+            NewContextSheet(kinds: contextState.kinds, language: model.language) { kindID, title in
                 let parent = contextID
                 Task { await model.createContext(kindID: kindID, title: title, parentID: parent) }
             }
+        }
+        .confirmationDialog(
+            deletingSet.map { String(format: model.t(.deleteSetTitle), $0.name) } ?? model.t(.deleteSetTitle),
+            isPresented: Binding(get: { deletingSet != nil }, set: { if !$0 { deletingSet = nil } })
+        ) {
+            Button(model.t(.delete), role: .destructive) {
+                if let deletingSet { Task { await model.deleteCollection(deletingSet.id) } }
+            }
+        } message: {
+            Text(model.t(.deleteSetMessage))
+        }
+        .confirmationDialog(
+            deletingContext.map { String(format: model.t(.deleteNamed), $0.title) } ?? "",
+            isPresented: Binding(get: { deletingContext != nil }, set: { if !$0 { deletingContext = nil } })
+        ) {
+            Button(model.t(.delete), role: .destructive) {
+                if let deletingContext { Task { await model.deleteContext(deletingContext) } }
+            }
+        } message: {
+            Text(model.t(.deleteContextMessage))
         }
         .inspector(isPresented: $showingInfo) {
             info
@@ -87,7 +127,7 @@ struct StructureBrowser: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 340), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: CardMetrics.columns, spacing: 10) {
                     ForEach(entries) { entry in
                         entryCard(entry)
                     }
@@ -98,7 +138,7 @@ struct StructureBrowser: View {
     }
 
     private var tree: some View {
-        Table(structureRows, children: \.children, selection: $picked) {
+        Table(structureRows, children: \.children, selection: $picked, columnCustomization: $structureColumns) {
             TableColumn(model.t(.name)) { row in
                 HStack(spacing: 7) {
                     if row.id.hasPrefix("file:"), let node = model.index.byID[String(row.id.dropFirst(5))] {
@@ -110,18 +150,35 @@ struct StructureBrowser: View {
                 }
             }
             .width(min: 180, ideal: 280)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn(model.t(.fileKind)) { row in
                 Text(row.kind).foregroundStyle(.secondary).lineLimit(1)
             }
             .width(min: 70, ideal: 140)
+            .customizationID("kind")
             TableColumn(model.t(.contexts)) { row in
                 Text(row.contexts).foregroundStyle(.secondary).lineLimit(1)
             }
             .width(min: 80, ideal: 180)
+            .customizationID("contexts")
+            TableColumn(model.t(.roles)) { row in
+                Text(roleText(row)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .width(min: 60, ideal: 120)
+            .customizationID("roles")
+            .defaultVisibility(.hidden)
+            TableColumn(model.t(.state)) { row in
+                Text(stateText(row)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .width(min: 60, ideal: 80)
+            .customizationID("state")
+            .defaultVisibility(.hidden)
             TableColumn(model.t(.size)) { row in
                 Text(row.size).foregroundStyle(.secondary).monospacedDigit()
             }
             .width(min: 60, ideal: 80)
+            .customizationID("size")
             TableColumn(model.t(.modified)) { row in
                 if let date = row.modified {
                     Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
@@ -132,6 +189,25 @@ struct StructureBrowser: View {
                 }
             }
             .width(min: 90, ideal: 140)
+            .customizationID("modified")
+            TableColumn(model.t(.relations)) { row in
+                Text(relationText(row)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .width(min: 80, ideal: 180)
+            .customizationID("relations")
+            .defaultVisibility(.hidden)
+            TableColumn(model.t(.features)) { row in
+                Text(featureText(row)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .width(min: 80, ideal: 180)
+            .customizationID("features")
+            .defaultVisibility(.hidden)
+            TableColumn(model.t(.path)) { row in
+                Text(pathText(row)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            .width(min: 120, ideal: 240)
+            .customizationID("path")
+            .defaultVisibility(.hidden)
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let entry = entry(id) {
@@ -148,38 +224,100 @@ struct StructureBrowser: View {
         StructureRow.make(model: model, entries: entries, seen: [])
     }
 
+    private func fileID(_ row: StructureRow) -> String? {
+        row.id.hasPrefix("file:") ? String(row.id.dropFirst(5)) : nil
+    }
+
+    private func roleText(_ row: StructureRow) -> String {
+        guard let id = fileID(row) else { return "—" }
+        var seen = Set<String>()
+        let names = (contextState.linksByAsset[id] ?? []).map { model.language.pick(en: $0.role.name, tr: $0.role.nameTR) }.filter { seen.insert($0).inserted }
+        return names.isEmpty ? "—" : names.joined(separator: ", ")
+    }
+
+    private func stateText(_ row: StructureRow) -> String {
+        guard let id = fileID(row) else { return "—" }
+        switch contextState.archiveStates[id] ?? .unlinked {
+        case .unlinked: return "—"
+        case .active: return model.t(.active)
+        case .archived: return model.t(.archived)
+        }
+    }
+
+    private func relationText(_ row: StructureRow) -> String {
+        if let id = fileID(row) {
+            let text = contextState.assetRelationLabels[id]?.text(in: model.language) ?? ""
+            return text.isEmpty ? "—" : text
+        }
+        if row.id.hasPrefix("ctx:") {
+            let id = String(row.id.dropFirst(4))
+            let labels = contextState.allRelations.filter { $0.sourceID == id || $0.targetID == id }.map { model.language.pick(en: $0.label, tr: $0.labelTR) }
+            return labels.isEmpty ? "—" : labels.joined(separator: ", ")
+        }
+        if row.id.hasPrefix("set:") {
+            let id = String(row.id.dropFirst(4))
+            let labels = collectionState.relations.filter { $0.sourceID == id || $0.targetID == id }.map { model.language.pick(en: $0.label, tr: $0.labelTR) }
+            return labels.isEmpty ? "—" : labels.joined(separator: ", ")
+        }
+        return "—"
+    }
+
+    private func featureText(_ row: StructureRow) -> String {
+        let key: String?
+        if let id = fileID(row) { key = "asset|\(id)" }
+        else if row.id.hasPrefix("ctx:") { key = "context|\(row.id.dropFirst(4))" }
+        else { key = nil }
+        guard let key else { return "—" }
+        let text = features.labels[key]?.text(in: model.language) ?? ""
+        return text.isEmpty ? "—" : text
+    }
+
+    private func pathText(_ row: StructureRow) -> String {
+        guard let id = fileID(row), let node = model.index.byID[id] else { return "—" }
+        return node.path
+    }
+
     private func entry(_ id: String) -> BrowseEntry? {
-        if id.hasPrefix("set:"), let item = model.collection(String(id.dropFirst(4))) { return .collection(item) }
-        if id.hasPrefix("ctx:"), let item = model.contexts.first(where: { $0.id == String(id.dropFirst(4)) }) { return .context(item) }
+        if id.hasPrefix("set:"), let item = collectionState.item(String(id.dropFirst(4))) { return .collection(item) }
+        if id.hasPrefix("ctx:"), let item = contextState.contexts.first(where: { $0.id == String(id.dropFirst(4)) }) { return .context(item) }
         if id.hasPrefix("file:"), let node = model.index.byID[String(id.dropFirst(5))] { return .file(node) }
         return nil
     }
 
     private func entryCard(_ entry: BrowseEntry) -> some View {
         let selected = picked.contains(entry.id)
-        return HStack(alignment: .top, spacing: 10) {
-            entryIcon(entry, size: 28)
+        return HStack(alignment: .center, spacing: 10) {
+            entryIcon(entry, size: 34)
             VStack(alignment: .leading, spacing: 3) {
                 Text(entryTitle(entry))
                     .font(.body.weight(.medium))
-                    .lineLimit(2)
-                Text(entryKind(entry))
+                    .lineLimit(1)
+                Text(entryFacts(entry, language: model.language))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .help(entryFacts(entry, language: model.language))
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(width: CardMetrics.width, height: CardMetrics.height, alignment: .leading)
+        .clipped()
         .background(selected ? Theme.accentSoft : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
                 .strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 1.5 : 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: Theme.smallRadius))
-        .onTapGesture(count: 2) { open(entry) }
-        .onTapGesture { pick(entry.id) }
+        .onTapGesture {
+            if NSApp.currentEvent?.clickCount == 2 {
+                open(entry)
+            } else {
+                pick(entry.id)
+                if case .file = entry {} else { showingInfo = true }
+            }
+        }
         .contextMenu { entryMenu(entry) }
     }
 
@@ -187,16 +325,31 @@ struct StructureBrowser: View {
     private func entryMenu(_ entry: BrowseEntry) -> some View {
         switch entry {
         case .collection(let item):
+            Button(model.t(.viewDetails)) {
+                picked = [entry.id]
+                showingInfo = true
+            }
             Button(model.t(.open)) { model.sidebarSelection = .collection(item.id) }
-            Button(model.t(.delete), role: .destructive) { Task { await model.deleteCollection(item.id) } }
+            Button(model.t(.deleteSet), role: .destructive) { deletingSet = item }
         case .context(let item):
+            Button(model.t(.viewDetails)) {
+                picked = [entry.id]
+                showingInfo = true
+            }
             Button(model.t(.open)) { model.sidebarSelection = .context(item.id) }
             Button(model.t(.newChildContext)) { childContext = true }
-            Button(model.t(.deleteContext), role: .destructive) { Task { await model.deleteContext(item) } }
+            Button(model.t(.deleteContext), role: .destructive) { deletingContext = item }
         case .file(let node):
+            Button(model.t(.viewDetails)) {
+                picked = [entry.id]
+                showingInfo = true
+            }
             Button(model.t(.open)) { onOpenFile(node) }
                 .disabled(node.isMissing)
-            Button(model.t(.relateFiles)) { relating = node.id }
+            Button(model.t(.relateFiles)) {
+                let fileID = node.id
+                DispatchQueue.main.async { relating = RowTarget(id: fileID) }
+            }
             Button(model.t(.addToSet)) { adding = [node.id] }
             Button(model.t(.showInFinder)) {
                 NSWorkspace.shared.activateFileViewerSelecting([node.url])
@@ -212,14 +365,30 @@ struct StructureBrowser: View {
 
     @ViewBuilder
     private var info: some View {
+        if let id = picked.first, let chosen = entry(id) {
+            switch chosen {
+            case .file(let node):
+                AssetInspector(model: model, asset: node)
+            case .context(let item):
+                ContextDetailView(model: model, context: item, showsWindowTitle: false)
+            case .collection(let item):
+                CollectionEditorSheet(model: model, existing: item, parentID: item.parentID, embedded: true)
+            }
+        } else {
+            containerInfo
+        }
+    }
+
+    @ViewBuilder
+    private var containerInfo: some View {
         switch selection {
         case .context(let id):
-            if let context = model.contexts.first(where: { $0.id == id }) {
+            if let context = contextState.contexts.first(where: { $0.id == id }) {
                 ContextDetailView(model: model, context: context, showsWindowTitle: false)
             }
         case .collection(let id):
-            if let collection = model.collection(id) {
-                CollectionEditorSheet(model: model, existing: collection, parentID: collection.parentID)
+            if let collection = collectionState.item(id) {
+                CollectionEditorSheet(model: model, existing: collection, parentID: collection.parentID, embedded: true)
             }
         default:
             EmptyView()
@@ -244,15 +413,15 @@ struct StructureBrowser: View {
 
     private var title: String {
         switch selection {
-        case .context(let id): return model.contexts.first { $0.id == id }?.title ?? ""
-        case .collection(let id): return model.collection(id)?.name ?? ""
+        case .context(let id): return contextState.contexts.first { $0.id == id }?.title ?? ""
+        case .collection(let id): return collectionState.item(id)?.name ?? ""
         default: return ""
         }
     }
 
     private var subtitle: String? {
         if case .collection(let id) = selection {
-            let text = model.collection(id)?.description ?? ""
+            let text = collectionState.item(id)?.description ?? ""
             return text.isEmpty ? nil : text
         }
         return nil
@@ -267,10 +436,10 @@ struct StructureBrowser: View {
         Binding(get: { adding.map { IDList(ids: $0) } }, set: { adding = $0?.ids })
     }
 
-    private var relatingSheet: Binding<IDBox?> {
-        Binding(get: { relating.map { IDBox(id: $0) } }, set: { relating = $0?.id })
-    }
+}
 
+struct RowTarget: Identifiable, Hashable {
+    let id: String
 }
 
 private struct IDList: Identifiable {
@@ -278,15 +447,31 @@ private struct IDList: Identifiable {
     var id: String { ids.joined(separator: "|") }
 }
 
-private struct IDBox: Identifiable {
-    let id: String
-}
-
 private func entryTitle(_ entry: BrowseEntry) -> String {
     switch entry {
     case .collection(let item): return item.name
     case .context(let item): return item.title
     case .file(let node): return node.name
+    }
+}
+
+private func entryFacts(_ entry: BrowseEntry, language: AppLanguage) -> String {
+    switch entry {
+    case .collection(let item):
+        return item.description
+    case .context(let item):
+        let kind = language.pick(en: item.kindName, tr: item.kindNameTR)
+        let status = language.pick(en: item.status.name, tr: item.status.nameTR)
+        return [kind, status].filter { !$0.isEmpty }.joined(separator: " · ")
+    case .file(let node):
+        var parts = [FileIcons.typeName(for: node, language: language)]
+        if node.kind != .folder, let size = node.sizeBytes {
+            parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+        }
+        if let date = node.modifiedAt {
+            parts.append(date.formatted(.dateTime.day().month(.abbreviated).year()))
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -384,7 +569,7 @@ private struct StructureRow: Identifiable {
 
     private static func contextLabel(_ entry: BrowseEntry, model: AppModel) -> String {
         guard case .file(let node) = entry else { return "—" }
-        let titles = (model.linksByAsset[node.id] ?? []).map(\.context.title)
+        let titles = (model.contextState.linksByAsset[node.id] ?? []).map(\.context.title)
         var seen = Set<String>()
         let unique = titles.filter { seen.insert($0).inserted }
         return unique.isEmpty ? "—" : unique.joined(separator: ", ")
@@ -423,7 +608,7 @@ private struct StructureRow: Identifiable {
 
     private static func fallback(_ entry: BrowseEntry) -> String {
         switch entry {
-        case .collection: return "square.stack"
+        case .collection: return IconChoices.setSymbol
         case .context(let item): return item.symbol
         case .file: return "doc"
         }
@@ -512,15 +697,17 @@ struct CollectionEditorSheet: View {
     @ObservedObject var model: AppModel
     var existing: CollectionItem?
     var parentID: String?
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var about: String
     @State private var pickingIcon = false
 
-    init(model: AppModel, existing: CollectionItem? = nil, parentID: String? = nil) {
+    init(model: AppModel, existing: CollectionItem? = nil, parentID: String? = nil, embedded: Bool = false) {
         self.model = model
         self.existing = existing
         self.parentID = parentID
+        self.embedded = embedded
         _name = State(initialValue: existing?.name ?? "")
         _about = State(initialValue: existing?.description ?? "")
     }
@@ -535,21 +722,15 @@ struct CollectionEditorSheet: View {
             }
             Button(model.t(.save)) { save() }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if !embedded {
+                Button(model.t(.cancel)) { dismiss() }
+            }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 380, minHeight: 220)
+        .frame(minWidth: 380, minHeight: embedded ? 180 : 220)
         .sheet(isPresented: $pickingIcon) {
             if let existing {
                 IconPickerSheet(model: model, owner: IconOwner(kind: .collection, ownerID: existing.id))
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(model.t(.cancel)) { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(model.t(.save)) { save() }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }
@@ -574,6 +755,7 @@ struct CollectionEditorSheet: View {
 
 struct AddToCollectionSheet: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var collectionState: CollectionsModel
     let assetIDs: [String]
     var contextIDs: [String] = []
     @Environment(\.dismiss) private var dismiss
@@ -588,7 +770,7 @@ struct AddToCollectionSheet: View {
         Form {
             Picker(model.t(.sets), selection: $collectionID) {
                 Text(model.t(.choose)).tag(String?.none)
-                ForEach(model.collections) { collection in
+                ForEach(collectionState.collections) { collection in
                     Text(collection.name).tag(Optional(collection.id))
                 }
             }
@@ -598,10 +780,13 @@ struct AddToCollectionSheet: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 380, minHeight: 180)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(model.t(.cancel)) { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(model.t(.add)) {
+        .safeAreaInset(edge: .bottom) {
+            SheetActions(
+                cancelTitle: model.t(.cancel),
+                confirmTitle: model.t(.add),
+                confirmDisabled: collectionID == nil,
+                onCancel: { dismiss() },
+                onConfirm: {
                     guard let collectionID else { return }
                     let ids = assetIDs
                     let contexts = contextIDs
@@ -611,75 +796,170 @@ struct AddToCollectionSheet: View {
                         dismiss()
                     }
                 }
-                .disabled(collectionID == nil)
-            }
+            )
+            .padding()
         }
     }
 }
 
 struct RelateFileSheet: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var collectionState: CollectionsModel
     let sourceID: String
     @Environment(\.dismiss) private var dismiss
     @State private var typeID: String?
     @State private var query = ""
     @State private var hits: [FileNode] = []
-    @State private var targetID: String?
+    @State private var chosenID: String?
+    @State private var chosen: FileNode?
+    @State private var note = ""
+    @State private var didSearch = false
+    @State private var scope = ObjectScope.workspaces
+    @State private var scopeID: String?
+
+    private enum ObjectScope: String, CaseIterable, Identifiable {
+        case workspaces, set, context
+        var id: String { rawValue }
+    }
 
     var body: some View {
-        Form {
-            Picker(model.t(.relation), selection: $typeID) {
-                Text(model.t(.choose)).tag(String?.none)
-                ForEach(model.relationTypes) { type in
-                    Text(model.language.pick(en: type.label, tr: type.labelTR)).tag(Optional(type.id))
+        VStack(spacing: 0) {
+            Form {
+                Picker(model.t(.relation), selection: $typeID) {
+                    Text(model.t(.choose)).tag(String?.none)
+                    ForEach(contextState.relationTypes) { type in
+                        Text(model.language.pick(en: type.label, tr: type.labelTR)).tag(Optional(type.id))
+                    }
                 }
-            }
-            HStack {
-                TextField(model.t(.searchFiles), text: $query)
-                    .onSubmit(search)
-                Button(model.t(.searchFiles), action: search)
-            }
-            ForEach(hits) { node in
-                Button {
-                    targetID = node.id
-                } label: {
-                    HStack {
-                        FileIcon(node: node, size: 16)
-                        Text(node.name).lineLimit(1)
-                        Spacer()
-                        if targetID == node.id {
-                            Image(systemName: "checkmark")
+                LabeledContent(model.t(.object)) {
+                    if let chosen {
+                        Text(chosen.name).lineLimit(1)
+                    } else {
+                        Text(model.t(.noObjectSelected)).foregroundStyle(.secondary)
+                    }
+                }
+                TextField(model.t(.relationNote), text: $note, axis: .vertical)
+                    .lineLimit(1...3)
+                Picker(model.t(.lookIn), selection: $scope) {
+                    Text(model.t(.allWorkspaces)).tag(ObjectScope.workspaces)
+                    Text(model.t(.sets)).tag(ObjectScope.set)
+                    Text(model.t(.contexts)).tag(ObjectScope.context)
+                }
+                if scope == .set {
+                    Picker(model.t(.sets), selection: $scopeID) {
+                        Text(model.t(.choose)).tag(String?.none)
+                        ForEach(collectionState.collections) { collection in
+                            Text(collection.name).tag(Optional(collection.id))
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                if scope == .context {
+                    Picker(model.t(.contexts), selection: $scopeID) {
+                        Text(model.t(.choose)).tag(String?.none)
+                        ForEach(contextState.contexts) { context in
+                            Text(context.title).tag(Optional(context.id))
+                        }
+                    }
+                }
             }
-        }
-        .formStyle(.grouped)
-        .frame(minWidth: 420, minHeight: 320)
-        .onAppear { if typeID == nil { typeID = model.relationTypes.first?.id } }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(model.t(.cancel)) { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(model.t(.link)) {
-                    guard let typeID, let targetID else { return }
+            .formStyle(.grouped)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TextField(model.t(.typeToSearch), text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(runSearch)
+                Button(model.t(.searchFiles), action: runSearch)
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            List(hits, selection: $chosenID) { node in
+                HStack {
+                    FileIcon(node: node, size: 16)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(node.name).lineLimit(1)
+                        Text(node.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    if chosen?.id == node.id {
+                        Image(systemName: "checkmark")
+                    }
+                }
+                .tag(node.id)
+            }
+            .frame(height: 220)
+            .overlay {
+                if hits.isEmpty {
+                    Text(didSearch ? model.t(.noMatches) : model.t(.typeToSearch))
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
+            }
+            SheetActions(
+                cancelTitle: model.t(.cancel),
+                confirmTitle: model.t(.link),
+                confirmDisabled: typeID == nil || chosen == nil,
+                confirmsOnReturn: false,
+                onCancel: { dismiss() },
+                onConfirm: {
+                    guard let typeID, let chosen else { return }
+                    let note = note
                     Task {
-                        await model.relateAssets(sourceID, typeID: typeID, to: targetID)
+                        await model.relateAssets(sourceID, typeID: typeID, to: chosen.id, note: note)
                         dismiss()
                     }
                 }
-                .disabled(typeID == nil || targetID == nil)
-            }
+            )
+            .padding()
+        }
+        .frame(minWidth: 480, minHeight: 560)
+        .onAppear { if typeID == nil { typeID = contextState.relationTypes.first?.id } }
+        .onChange(of: scope) { scopeID = nil; hits = []; didSearch = false }
+        .onChange(of: scopeID) { runSearch() }
+        .onChange(of: query) { runSearch() }
+        .onChange(of: chosenID) { id in
+            if let id, let node = hits.first(where: { $0.id == id }) { chosen = node }
         }
     }
 
-    private func search() {
-        hits = model.files(matching: query).filter { $0.id != sourceID }
+    private func runSearch() {
+        let query = query
+        let sourceID = sourceID
+        let scope = scope
+        let scopeID = scopeID
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if scope != .workspaces, scopeID == nil, trimmed.isEmpty {
+            hits = []
+            didSearch = false
+            return
+        }
+        if scope == .workspaces, trimmed.isEmpty {
+            hits = []
+            didSearch = false
+            return
+        }
+        didSearch = true
+        Task { @MainActor in
+            let found = await model.searchObjects(
+                name: query,
+                collectionID: scope == .set ? scopeID : nil,
+                contextID: scope == .context ? scopeID : nil,
+                excluding: sourceID
+            )
+            guard query == self.query, scope == self.scope, scopeID == self.scopeID else { return }
+            hits = found
+            if let chosen, found.contains(where: { $0.id == chosen.id }) {
+                chosenID = chosen.id
+            }
+        }
     }
 }
 
 struct RelateCollectionSheet: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var collectionState: CollectionsModel
     let sourceID: String
     @Environment(\.dismiss) private var dismiss
     @State private var typeID: String?
@@ -689,32 +969,35 @@ struct RelateCollectionSheet: View {
         Form {
             Picker(model.t(.relation), selection: $typeID) {
                 Text(model.t(.choose)).tag(String?.none)
-                ForEach(model.relationTypes) { type in
+                ForEach(contextState.relationTypes) { type in
                     Text(model.language.pick(en: type.label, tr: type.labelTR)).tag(Optional(type.id))
                 }
             }
             Picker(model.t(.sets), selection: $targetID) {
                 Text(model.t(.choose)).tag(String?.none)
-                ForEach(model.collections.filter { $0.id != sourceID }) { collection in
+                ForEach(collectionState.collections.filter { $0.id != sourceID }) { collection in
                     Text(collection.name).tag(Optional(collection.id))
                 }
             }
         }
         .formStyle(.grouped)
         .frame(minWidth: 380, minHeight: 200)
-        .onAppear { if typeID == nil { typeID = model.relationTypes.first?.id } }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(model.t(.cancel)) { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(model.t(.link)) {
+        .onAppear { if typeID == nil { typeID = contextState.relationTypes.first?.id } }
+        .safeAreaInset(edge: .bottom) {
+            SheetActions(
+                cancelTitle: model.t(.cancel),
+                confirmTitle: model.t(.link),
+                confirmDisabled: typeID == nil || targetID == nil,
+                onCancel: { dismiss() },
+                onConfirm: {
                     guard let typeID, let targetID else { return }
                     Task {
                         await model.relateCollections(sourceID, typeID: typeID, to: targetID)
                         dismiss()
                     }
                 }
-                .disabled(typeID == nil || targetID == nil)
-            }
+            )
+            .padding()
         }
     }
 }

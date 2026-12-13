@@ -8,18 +8,18 @@ enum L10n {
     }
 
     enum Key: String, CaseIterable {
-        case language, turkish, english
         case somethingWentWrong, ok, cancel, add, create, delete, rename, remove, link
-        case name, otherLanguage, sameIfEmpty
+        case name, sameIfEmpty, otherLanguages
+        case language, turkish, english, userSettings
         case workspaces, noWorkspaces, contexts, noContexts
         case addWorkspace, rescan, renameWorkspace, showInFinder, removeWorkspace
         case removeWorkspaceTitle, removeWorkspaceMessage
-        case deleteContext, newContext
-        case kindsRolesRelations
+        case deleteContext, newContext, deleteSet, deleteSetTitle, deleteSetMessage
+        case definitions
         case kinds, roles, relations
         case selectKind, selectKindDetail
         case newKind, newStatus, newRole, closed, initial
-        case statusesFooter, deleteKind, deleteKindFooter
+        case statusesFooter, deleteKind, deleteKindFooter, kindDeleteConfirm, kindUsedBy
         case rolesFooter, relationFooter
         case label, inverse
         case indexing, indexingItems, itemsCount, estimating, remaining
@@ -52,9 +52,11 @@ enum L10n {
         case missingHelp
         case viewTree, viewTable, viewGraph, viewForm
         case save, columnName
-        case sets, newSet, setDescription, includeDescendants, addToSet
+        case sets, setsAndContexts, newSet, setDescription, includeDescendants, addToSet
+        case viewDetails, noMatches, typeToSearch
         case relateFiles, relateSets, newChildContext, newChildSet, removeFromSet
-        case searchFiles, structureEmpty
+        case searchFiles, structureEmpty, fileNotInWorkspace
+        case back, forward, goToItem, relationNote, object, noObjectSelected, lookIn, allWorkspaces, includeContentsHelp
         case icon, chooseIcon, iconFromFile, clearIcon
         case contextNotFound, renameWorkspaceTitle, removeRelation
         case oneItem, unlink, deleteNamed
@@ -64,6 +66,7 @@ enum L10n {
         case fieldType, required, options, multiple, columns, addColumn, addOption, addRow
         case typeText, typeNumber, typeDate, typeList, typeTable
         case setDate, clearValue, featuresHint, listNeedsOption, tableNeedsColumn
+        case featureUsedTitle, featureUsedMessage, removeFromAll, keepAsIs
     }
 
     static func text(_ key: Key, _ language: AppLanguage) -> String {
@@ -129,6 +132,10 @@ enum L10n {
             return language == .tr ? "İndeks yüklenemedi: \(detail)" : "Could not load the index: \(detail)"
         case "openFailed":
             return language == .tr ? "\(detail) açılamadı." : "Could not open \(detail)."
+        case "fileNotInWorkspace":
+            return language == .tr
+                ? "“\(detail)” bir çalışma alanında değil. Önce klasörünü ekle."
+                : "“\(detail)” is not in a workspace. Add its folder first."
         case "templateInUse":
             return language == .tr
                 ? "Bu şablon \(count) yerde seçili. Önce oradan kaldır."
@@ -177,10 +184,10 @@ enum L10n {
     }
 
     private static let en: [Key: String] = [
-        .language: "Language", .turkish: "Türkçe", .english: "English",
         .somethingWentWrong: "Something went wrong", .ok: "OK", .cancel: "Cancel",
         .add: "Add", .create: "Create", .delete: "Delete", .rename: "Rename", .remove: "Remove", .link: "Link",
-        .name: "Name", .otherLanguage: "Other language", .sameIfEmpty: "Leave empty to use the same text",
+        .name: "Name", .sameIfEmpty: "Leave empty to use the same text", .otherLanguages: "Other languages",
+        .language: "Language", .turkish: "Türkçe", .english: "English", .userSettings: "User Settings",
         .workspaces: "Workspaces", .noWorkspaces: "No workspaces yet",
         .contexts: "Contexts", .noContexts: "No contexts yet",
         .addWorkspace: "Add Workspace", .rescan: "Rescan", .renameWorkspace: "Rename…",
@@ -188,13 +195,17 @@ enum L10n {
         .removeWorkspaceTitle: "Remove this workspace?",
         .removeWorkspaceMessage: "Contextera stops watching the folder. Files stay where they are, and items linked to contexts keep their links.",
         .deleteContext: "Delete Context", .newContext: "New Context",
-        .kindsRolesRelations: "Kinds, Roles, Relations & Features",
+        .deleteSet: "Delete Set…", .deleteSetTitle: "Delete the set “%@”?",
+        .deleteSetMessage: "Sets inside it move up. Files stay where they are.",
+        .definitions: "Definitions",
         .kinds: "Kinds", .roles: "Roles", .relations: "Relations",
         .selectKind: "Select a kind",
         .selectKindDetail: "Kinds describe what a context is: a problem, a need, a concept…",
         .newKind: "New kind", .newStatus: "New status", .newRole: "New role", .closed: "Closed", .initial: "Initial",
         .statusesFooter: "The first status is given to new contexts. Closed statuses let assets with an archiving role fall into the archive.",
         .deleteKind: "Delete Kind", .deleteKindFooter: "Only kinds that no context uses can be deleted.",
+        .kindDeleteConfirm: "Delete the kind “%@”?",
+        .kindUsedBy: "This kind is used by %d context(s), so it stays:\n%@",
         .rolesFooter: "A role says what an asset is for in a context. Only roles that no link uses can be deleted.",
         .relationFooter: "A relation reads as “A label B” from one side and “B inverse A” from the other. Leave the inverse empty for symmetric relations.",
         .label: "Label", .inverse: "Inverse",
@@ -207,7 +218,7 @@ enum L10n {
         .chooseFolderBody: "Pick a root folder to start building your contextual filesystem.",
         .chooseFolderHint: "Use Add Workspace in the sidebar.",
         .addWorkspacePanel: "Add a workspace",
-        .addWorkspaceMessage: "Contextera indexes the folder and keeps it up to date. Files are never moved or changed.",
+        .addWorkspaceMessage: "Contextera indexes the folder and keeps it up to date. Files are never moved or changed. iCloud Drive and Google Drive folders can be chosen here.",
         .addPanelButton: "Add",
         .linkToContexts: "Link to Contexts…", .info: "Info",
         .infoHelp: "Show contexts and metadata of the selected item",
@@ -255,13 +266,19 @@ enum L10n {
         .missingHelp: "Not found at its last known location. Its contexts are kept.",
         .viewTree: "Tree", .viewTable: "Table", .viewGraph: "Graph", .viewForm: "Form",
         .save: "Save", .columnName: "Column name",
-        .sets: "Sets", .newSet: "New set", .setDescription: "Description",
+        .sets: "Sets", .setsAndContexts: "Sets and contexts", .newSet: "New set", .setDescription: "Description",
+        .viewDetails: "View details", .noMatches: "No matches", .typeToSearch: "Type a name, or choose a set or context",
         .includeDescendants: "Include items inside folders",
+        .includeContentsHelp: "Items inside keep the templates they already have. This template is added beside those, and values they already filled are left as they are. Turning this off stops copying; it does not remove what was copied.",
         .addToSet: "Add to set",
-        .relateFiles: "Relate to a file", .relateSets: "Relate to a set",
+        .relateFiles: "Relate to an object", .relateSets: "Relate to a set",
         .newChildContext: "Context inside this", .newChildSet: "Set inside this",
         .removeFromSet: "Remove from set",
-        .searchFiles: "Find a file", .structureEmpty: "Nothing here yet",
+        .searchFiles: "Find an object", .structureEmpty: "Nothing here yet",
+        .fileNotInWorkspace: "Not in a workspace",
+        .back: "Back", .forward: "Forward", .goToItem: "Show where it is",
+        .relationNote: "Description", .object: "Object", .noObjectSelected: "Nothing selected",
+        .lookIn: "Look in", .allWorkspaces: "All workspaces",
         .icon: "Icon", .chooseIcon: "Choose an icon", .iconFromFile: "Choose from a file…", .clearIcon: "Remove icon",
         .contextNotFound: "Context not found", .renameWorkspaceTitle: "Rename Workspace",
         .removeRelation: "Remove relation",
@@ -279,14 +296,17 @@ enum L10n {
         .setDate: "Set date", .clearValue: "Clear",
         .featuresHint: "A template is a set of fields. Select it on a context, a definition, or a file.",
         .listNeedsOption: "A list needs at least one option.",
-        .tableNeedsColumn: "A table needs at least one column."
+        .tableNeedsColumn: "A table needs at least one column.",
+        .featureUsedTitle: "Used in %d place(s)",
+        .featureUsedMessage: "Remove it from all of them, or leave it where it is.",
+        .removeFromAll: "Remove from all", .keepAsIs: "Keep it"
     ]
 
     private static let tr: [Key: String] = [
-        .language: "Dil", .turkish: "Türkçe", .english: "English",
         .somethingWentWrong: "Bir şeyler ters gitti", .ok: "Tamam", .cancel: "Vazgeç",
         .add: "Ekle", .create: "Oluştur", .delete: "Sil", .rename: "Yeniden adlandır", .remove: "Kaldır", .link: "Bağla",
-        .name: "Ad", .otherLanguage: "Diğer dil", .sameIfEmpty: "Boş bırakırsan aynı metin kullanılır",
+        .name: "Ad", .sameIfEmpty: "Boş bırakırsan aynı metin kullanılır", .otherLanguages: "Diğer diller",
+        .language: "Dil", .turkish: "Türkçe", .english: "English", .userSettings: "Kullanıcı ayarları",
         .workspaces: "Çalışma alanları", .noWorkspaces: "Henüz çalışma alanı yok",
         .contexts: "Bağlamlar", .noContexts: "Henüz bağlam yok",
         .addWorkspace: "Çalışma alanı ekle", .rescan: "Yeniden tara", .renameWorkspace: "Yeniden adlandır…",
@@ -294,13 +314,17 @@ enum L10n {
         .removeWorkspaceTitle: "Bu çalışma alanı kaldırılsın mı?",
         .removeWorkspaceMessage: "Contextera klasörü izlemeyi bırakır. Dosyalar yerinde kalır; bağlamlara bağlı öğelerin bağları durur.",
         .deleteContext: "Bağlamı sil", .newContext: "Yeni bağlam",
-        .kindsRolesRelations: "Türler, roller, ilişkiler ve özellikler",
+        .deleteSet: "Kümeyi sil…", .deleteSetTitle: "“%@” kümesi silinsin mi?",
+        .deleteSetMessage: "İçindeki kümeler bir üste çıkar. Dosyalar yerinde kalır.",
+        .definitions: "Tanımlar",
         .kinds: "Türler", .roles: "Roller", .relations: "İlişkiler",
         .selectKind: "Bir tür seç",
         .selectKindDetail: "Tür, bir bağlamın ne olduğunu söyler: sorun, ihtiyaç, kavram…",
         .newKind: "Yeni tür", .newStatus: "Yeni durum", .newRole: "Yeni rol", .closed: "Kapalı", .initial: "Başlangıç",
         .statusesFooter: "İlk durum yeni bağlamlara verilir. Kapalı durumlar, arşivlenen role sahip öğeleri arşive düşürür.",
         .deleteKind: "Türü sil", .deleteKindFooter: "Yalnızca hiçbir bağlamın kullanmadığı tür silinebilir.",
+        .kindDeleteConfirm: "“%@” türü silinsin mi?",
+        .kindUsedBy: "Bu tür %d bağlamda kullanılıyor, bu yüzden duruyor:\n%@",
         .rolesFooter: "Rol, bir öğenin bağlamda ne işe yaradığını söyler. Yalnızca hiçbir bağlantının kullanmadığı rol silinebilir.",
         .relationFooter: "İlişki bir tarafta “A etiket B”, diğer tarafta “B karşı etiket A” diye okunur. Simetrik ilişki için karşı tarafı boş bırak.",
         .label: "Etiket", .inverse: "Karşı etiket",
@@ -313,7 +337,7 @@ enum L10n {
         .chooseFolderBody: "Bağlamsal dosya sistemini kurmak için bir kök klasör seç.",
         .chooseFolderHint: "Kenar çubuğundan Çalışma alanı ekle.",
         .addWorkspacePanel: "Çalışma alanı ekle",
-        .addWorkspaceMessage: "Contextera klasörü indeksler ve güncel tutar. Dosyalar taşınmaz ve değiştirilmez.",
+        .addWorkspaceMessage: "Contextera klasörü indeksler ve güncel tutar. Dosyalar taşınmaz ve değiştirilmez. iCloud Drive ve Google Drive klasörleri de buradan seçilebilir.",
         .addPanelButton: "Ekle",
         .linkToContexts: "Bağlamlara bağla…", .info: "Bilgi",
         .infoHelp: "Seçili öğenin bağlamlarını ve metadatasına bak",
@@ -361,13 +385,19 @@ enum L10n {
         .missingHelp: "Son bilinen yerinde yok. Bağlamları duruyor.",
         .viewTree: "Ağaç", .viewTable: "Tablo", .viewGraph: "Graf", .viewForm: "Form",
         .save: "Kaydet", .columnName: "Sütun adı",
-        .sets: "Kümeler", .newSet: "Yeni küme", .setDescription: "Açıklama",
+        .sets: "Kümeler", .setsAndContexts: "Kümeler ve bağlamlar", .newSet: "Yeni küme", .setDescription: "Açıklama",
+        .viewDetails: "Detay görüntüle", .noMatches: "Eşleşme yok", .typeToSearch: "Bir ad yaz, ya da bir küme veya bağlam seç",
         .includeDescendants: "Klasörlerin altındakileri de dahil et",
+        .includeContentsHelp: "Altındakiler kendi şablonlarını korur. Bu şablon yanlarına eklenir; doldurulmuş değerlerin üzerine yazılmaz. Kapatmak kopyalamayı durdurur, kopyalanmış olanı silmez.",
         .addToSet: "Kümeye ekle",
-        .relateFiles: "Bir dosyayla ilişkilendir", .relateSets: "Bir kümeyle ilişkilendir",
+        .relateFiles: "Bir öğeyle ilişkilendir", .relateSets: "Bir kümeyle ilişkilendir",
         .newChildContext: "İçine bağlam", .newChildSet: "İçine küme",
         .removeFromSet: "Kümeden çıkar",
-        .searchFiles: "Dosya bul", .structureEmpty: "Henüz bir şey yok",
+        .searchFiles: "Öğe bul", .structureEmpty: "Henüz bir şey yok",
+        .fileNotInWorkspace: "Çalışma alanında değil",
+        .back: "Geri", .forward: "İleri", .goToItem: "Bulunduğu yeri aç",
+        .relationNote: "Açıklama", .object: "Öğe", .noObjectSelected: "Seçilmedi",
+        .lookIn: "Şurada ara", .allWorkspaces: "Tüm çalışma alanları",
         .icon: "İkon", .chooseIcon: "İkon seç", .iconFromFile: "Dosyadan seç…", .clearIcon: "İkonu kaldır",
         .contextNotFound: "Bağlam bulunamadı", .renameWorkspaceTitle: "Çalışma alanını yeniden adlandır",
         .removeRelation: "İlişkiyi kaldır",
@@ -385,7 +415,10 @@ enum L10n {
         .setDate: "Tarih koy", .clearValue: "Temizle",
         .featuresHint: "Şablon bir alan kümesidir. Bağlamda, tanımda veya dosyada seçilir.",
         .listNeedsOption: "Listenin en az bir seçeneği olmalı.",
-        .tableNeedsColumn: "Tablonun en az bir sütunu olmalı."
+        .tableNeedsColumn: "Tablonun en az bir sütunu olmalı.",
+        .featureUsedTitle: "%d yerde kullanılıyor",
+        .featureUsedMessage: "Hepsinden kaldır, ya da yerinde kalsın.",
+        .removeFromAll: "Hepsinden kaldır", .keepAsIs: "Kalsın"
     ]
 }
 

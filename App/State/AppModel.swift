@@ -1,10 +1,8 @@
 import Combine
 import Foundation
 
-/// Screen state. Views talk only to this type.
-///
-/// Workspace indexing lives in `WorkspaceEngine`. Contexts, roles and relations are read and written
-/// through `AssetStore`. See `docs/ARCHITECTURE.md`.
+/// Application coordination: which workspace is open, where Back and Forward land, and the shared error.
+/// Contexts, sets, and feature templates keep their own state. See `docs/ARCHITECTURE.md`.
 final class AppModel: ObservableObject {
     @Published var sidebarSelection: SidebarSelection? {
         didSet { selectionChanged(from: oldValue) }
@@ -24,51 +22,54 @@ final class AppModel: ObservableObject {
     var activity: Activity { engine.activity }
     var workspaceErrors: [String: String] { engine.errors }
 
-    @Published private(set) var contexts: [ContextItem] = []
-    @Published private(set) var collections: [CollectionItem] = []
-    @Published private(set) var collectionMembers: [CollectionMember] = []
-    @Published private(set) var collectionRelations: [CollectionEdge] = []
     /// Files the browser has selected. The sidebar uses this when adding content to a set.
     @Published var browserSelection: Set<String> = []
-    @Published private(set) var kinds: [ContextKind] = []
-    @Published private(set) var roles: [Role] = []
-    @Published private(set) var relationTypes: [RelationType] = []
-    @Published private(set) var archiveStates: [String: ArchiveState] = [:]
-    @Published private(set) var allLinks: [AssetLink] = [] {
-        didSet {
-            linksByAsset = Dictionary(grouping: allLinks, by: \.asset.id)
-            contextItemCounts = Dictionary(grouping: allLinks, by: \.context.id).mapValues { Set($0.map(\.asset.id)).count }
-        }
-    }
-    @Published private(set) var linksByAsset: [String: [AssetLink]] = [:]
-    /// Distinct items per context.
-    @Published private(set) var contextItemCounts: [String: Int] = [:]
-    @Published private(set) var allRelations: [ContextEdge] = []
-    @Published private(set) var contextDetail: ContextDetail?
-    /// Bumped whenever contexts or links are reloaded, so dependent views can refetch.
-    @Published private(set) var revision = 0
-    /// Bumped when feature templates or their values change.
-    @Published private(set) var featureRevision = 0
+    /// Folder open in the workspace browser. Nil is the workspace root.
+    @Published var browseFolderID: String?
+    /// Set when a relation asks the browser to select an item after opening its folder.
+    @Published var pendingSelection: Set<String> = []
+    @Published private(set) var canGoBack = false
+    @Published private(set) var canGoForward = false
+    private var trail: [BrowseLocation] = []
+    private var trailIndex = -1
+    private var applyingHistory = false
     @Published var actionError: String?
 
     private let store: AssetStore
     let features: FeatureCatalog
+    let contextState: ContextsModel
+    let collectionState: CollectionsModel
     private var started = false
+    /// Set once the user, or a saved choice, picks a language. System changes no longer replace it.
+    private var languagePinned = false
 
     init(scanner: FolderScanning = DefaultFolderScanner(), store: AssetStore) {
         self.store = store
         features = FeatureCatalog(store: store)
+        contextState = ContextsModel(store: store)
+        collectionState = CollectionsModel(store: store)
         engine = WorkspaceEngine(scanner: scanner, store: store)
-        engine.onVisibleIndexChanged = { [weak self] in await self?.loadContexts() }
-        engine.onWarning = { [weak self] message in self?.actionError = message }
-        features.report = { [weak self] message in self?.actionError = message }
-        features.onChanged = { [weak self] in self?.featureRevision += 1 }
+        let report: (String) -> Void = { [weak self] message in self?.actionError = message }
+        features.report = report
+        contextState.report = report
+        collectionState.report = report
+        contextState.refreshCollections = { [weak self] in await self?.collectionState.reload() }
+        engine.onVisibleIndexChanged = { [weak self] in
+            await self?.contextState.reloadFileFacts()
+            await self?.collectionState.reloadMembers()
+        }
+        engine.onWarning = report
         engine.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
-        features.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
-        }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.languagePinned else { return }
+                let next = AppLanguage.system
+                if next != self.language { self.language = next }
+            }
+            .store(in: &cancellables)
     }
 
     /// Uses the on-disk store, falling back to an in-memory one so the app still runs.
@@ -92,7 +93,10 @@ final class AppModel: ObservableObject {
         if case let .workspace(id) = sidebarSelection, id != engine.activeWorkspaceID {
             selectionLoad = Task { await engine.setActive(id) }
         }
-        Task { await loadContextDetail() }
+        if !applyingHistory {
+            if case .workspace = sidebarSelection { browseFolderID = nil }
+            record(BrowseLocation(selection: sidebarSelection, folderID: browseFolderID))
+        }
     }
 
     // MARK: - Lifecycle
@@ -104,7 +108,8 @@ final class AppModel: ObservableObject {
         started = true
         await loadLanguage()
         await features.reload()
-        await loadContexts()
+        await contextState.reload()
+        await collectionState.reload()
         await perform { try await engine.loadStored() }
         if sidebarSelection == nil, let first = workspaces.first {
             sidebarSelection = .workspace(first.id)
@@ -134,7 +139,8 @@ final class AppModel: ObservableObject {
         if wasActive {
             sidebarSelection = workspaces.first.map { .workspace($0.id) }
         }
-        await loadContexts()
+        await contextState.reloadFileFacts()
+        await collectionState.reload()
     }
 
     /// Full rescan, for when the user wants certainty rather than trusting the change journal.
@@ -150,6 +156,7 @@ final class AppModel: ObservableObject {
 
     @MainActor
     func setLanguage(_ language: AppLanguage) {
+        languagePinned = true
         self.language = language
         let raw = language.rawValue
         Task { try? await store.setData(Data(raw.utf8), forKey: "language") }
@@ -160,6 +167,7 @@ final class AppModel: ObservableObject {
         guard let data = try? await store.data(forKey: "language"),
               let raw = String(data: data, encoding: .utf8),
               let saved = AppLanguage(rawValue: raw) else { return }
+        languagePinned = true
         language = saved
     }
 
@@ -178,90 +186,127 @@ final class AppModel: ObservableObject {
         index.ancestry(of: folderID)
     }
 
+    /// Opens a folder in the current workspace and remembers it for Back.
+    func openFolder(_ id: String?) {
+        browseFolderID = id
+        record(BrowseLocation(selection: sidebarSelection, folderID: id))
+    }
+
+    func goBack() {
+        guard trailIndex > 0 else { return }
+        moveHistory(to: trailIndex - 1)
+    }
+
+    func goForward() {
+        guard trailIndex + 1 < trail.count else { return }
+        moveHistory(to: trailIndex + 1)
+    }
+
+    /// Opens the workspace and folder that contain this item, and selects it there.
+    @MainActor
+    func revealAsset(_ id: String) async {
+        var node: FileNode?
+        do { node = try await store.asset(id: id) } catch {
+            actionError = String(describing: error)
+            return
+        }
+        guard let node else { return }
+        guard let workspace = workspace(containing: node.path) else {
+            actionError = "fileNotInWorkspace|\(node.name)"
+            return
+        }
+        applyingHistory = true
+        sidebarSelection = .workspace(workspace.id)
+        await selectionLoad?.value
+        let rootID = index.rootID
+        browseFolderID = (node.parentID == nil || node.parentID == rootID) ? nil : node.parentID
+        applyingHistory = false
+        pendingSelection = [node.id]
+        record(BrowseLocation(selection: sidebarSelection, folderID: browseFolderID))
+    }
+
+    private func workspace(containing path: String) -> Workspace? {
+        workspaces
+            .filter { path == $0.path || path.hasPrefix($0.path.hasSuffix("/") ? $0.path : $0.path + "/") }
+            .max { $0.path.count < $1.path.count }
+    }
+
+    private func moveHistory(to index: Int) {
+        applyingHistory = true
+        trailIndex = index
+        let place = trail[index]
+        browseFolderID = place.folderID
+        sidebarSelection = place.selection
+        applyingHistory = false
+        updateTrailButtons()
+    }
+
+    private func record(_ place: BrowseLocation) {
+        guard place.selection != nil else { return }
+        if trailIndex >= 0, trail.indices.contains(trailIndex), trail[trailIndex] == place {
+            updateTrailButtons()
+            return
+        }
+        if trailIndex < trail.count - 1 {
+            trail.removeSubrange((trailIndex + 1)...)
+        }
+        trail.append(place)
+        trailIndex = trail.count - 1
+        updateTrailButtons()
+    }
+
+    private func updateTrailButtons() {
+        canGoBack = trailIndex > 0
+        canGoForward = trailIndex >= 0 && trailIndex < trail.count - 1
+    }
+
     // MARK: - Contexts
 
     var selectedContext: ContextItem? {
         guard case let .context(id) = sidebarSelection else { return nil }
-        return contexts.first { $0.id == id }
+        return contextState.contexts.first { $0.id == id }
     }
 
-    func kind(_ id: String) -> ContextKind? {
-        kinds.first { $0.id == id }
-    }
-
-    @MainActor
-    func loadContexts() async {
-        await perform {
-            contexts = try await store.contexts()
-            kinds = try await store.kinds()
-            roles = try await store.roles()
-            relationTypes = try await store.relationTypes()
-            archiveStates = try await store.archiveStates()
-            allLinks = try await store.allLinks()
-            allRelations = try await store.allRelations()
-            collections = try await store.collections()
-            collectionMembers = try await store.collectionMembers()
-            collectionRelations = try await store.collectionRelations()
-        }
-        revision += 1
-        await loadContextDetail()
-    }
-
+    /// Opens the new context in the sidebar. The record itself is written by `ContextsModel`.
     @MainActor
     @discardableResult
     func createContext(kindID: String, title: String, parentID: String? = nil, select: Bool = true) async -> ContextItem? {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return nil }
-        var created: ContextItem?
-        await perform { created = try await store.createContext(kindID: kindID, title: title, parentID: parentID) }
-        await loadContexts()
+        let created = await contextState.createContext(kindID: kindID, title: title, parentID: parentID)
         if select, let created { sidebarSelection = .context(created.id) }
         return created
     }
 
     @MainActor
     func updateContext(_ item: ContextItem) async {
-        let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        await perform { try await store.updateContext(id: item.id, title: title, statusID: item.status.id) }
-        await loadContexts()
+        await contextState.updateContext(item)
     }
 
     @MainActor
     func deleteContext(_ item: ContextItem) async {
-        await perform { try await store.deleteContext(id: item.id) }
-        if selectedContext?.id == item.id { sidebarSelection = activeWorkspaceID.map { .workspace($0) } }
-        await loadContexts()
+        let wasSelected = selectedContext?.id == item.id
+        await contextState.deleteContext(item.id)
+        if wasSelected { sidebarSelection = activeWorkspaceID.map { .workspace($0) } }
     }
 
-    /// Links every item to every listed context. An item may belong to any number of contexts.
     @MainActor
     func link(assetIDs: [String], to contextIDs: [String], role roleID: String) async {
-        await perform {
-            for contextID in contextIDs {
-                try await store.link(assetIDs: assetIDs, to: contextID, role: roleID)
-            }
-        }
-        await loadContexts()
+        await contextState.link(assetIDs: assetIDs, to: contextIDs, role: roleID)
     }
 
     @MainActor
     func unlink(_ link: AssetLink) async {
-        await perform { try await store.unlink(id: link.id) }
-        await loadContexts()
+        await contextState.unlink(link)
     }
 
     @MainActor
     func relateSelected(typeID: String, to targetID: String) async {
         guard let source = selectedContext, source.id != targetID else { return }
-        await perform { try await store.relate(source.id, typeID: typeID, targetID) }
-        await loadContexts()
+        await contextState.relate(source.id, typeID: typeID, to: targetID)
     }
 
     @MainActor
     func unrelate(_ relation: ContextRelation) async {
-        await perform { try await store.unrelate(id: relation.id) }
-        await loadContexts()
+        await contextState.unrelate(relation)
     }
 
     /// How many descendants a single "include what is inside" may add.
@@ -300,9 +345,14 @@ final class AppModel: ObservableObject {
         return all
     }
 
+    func file(at url: URL) -> FileNode? {
+        let paths = [url.path, url.standardizedFileURL.path, url.standardizedFileURL.resolvingSymlinksInPath().path]
+        return index.byID.values.first { paths.contains($0.path) }
+    }
+
     func files(matching query: String, limit: Int = 30) -> [FileNode] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard needle.count >= 2 else { return [] }
+        guard !needle.isEmpty else { return [] }
         var hits: [FileNode] = []
         for node in index.byID.values where node.name.localizedStandardContains(needle) {
             hits.append(node)
@@ -317,73 +367,63 @@ final class AppModel: ObservableObject {
     @MainActor
     @discardableResult
     func createCollection(name: String, description: String, parentID: String? = nil, select: Bool = true) async -> CollectionItem? {
-        var created: CollectionItem?
-        await perform { created = try await store.createCollection(name: name, description: description, parentID: parentID) }
-        await loadContexts()
+        let created = await collectionState.create(name: name, description: description, parentID: parentID)
         if select, let created { sidebarSelection = .collection(created.id) }
         return created
     }
 
     @MainActor
     func updateCollection(_ item: CollectionItem) async {
-        await perform { try await store.updateCollection(id: item.id, name: item.name, description: item.description) }
-        await loadContexts()
+        await collectionState.update(item)
     }
 
     @MainActor
     func deleteCollection(_ id: String) async {
-        await perform { try await store.deleteCollection(id: id) }
-        if case .collection(let selected) = sidebarSelection, selected == id {
-            sidebarSelection = activeWorkspaceID.map { .workspace($0) }
-        }
-        await loadContexts()
+        let wasSelected: Bool
+        if case .collection(let selected) = sidebarSelection { wasSelected = selected == id } else { wasSelected = false }
+        await collectionState.delete(id)
+        if wasSelected { sidebarSelection = activeWorkspaceID.map { .workspace($0) } }
     }
 
     @MainActor
     func addToCollection(_ collectionID: String, contexts: [String] = [], assets: [String] = [], descendants: Bool = false) async {
-        let assets = expanding(assets, descendants: descendants)
-        guard !contexts.isEmpty || !assets.isEmpty else { return }
-        await perform { try await store.addCollectionMembers(collectionID: collectionID, contexts: contexts, assets: assets) }
-        await loadContexts()
+        await collectionState.add(collectionID: collectionID, contexts: contexts, assets: expanding(assets, descendants: descendants))
     }
 
     @MainActor
     func removeFromCollection(_ collectionID: String, kind: CollectionMemberKind, memberID: String) async {
-        await perform { try await store.removeCollectionMember(collectionID: collectionID, kind: kind, memberID: memberID) }
-        await loadContexts()
+        await collectionState.remove(collectionID: collectionID, kind: kind, memberID: memberID)
     }
 
     @MainActor
     func relateCollections(_ sourceID: String, typeID: String, to targetID: String) async {
-        guard sourceID != targetID else { return }
-        await perform { try await store.relateCollections(sourceID, typeID: typeID, targetID) }
-        await loadContexts()
+        await collectionState.relate(sourceID, typeID: typeID, to: targetID)
     }
 
     @MainActor
     func setContextIcon(_ id: String, symbol: String, image: Data?) async {
-        guard image == nil || (image?.count ?? 0) <= 500_000 else {
-            actionError = "iconTooLarge"
-            return
-        }
-        await perform { try await store.setContextIcon(id: id, symbol: symbol, image: image) }
-        await loadContexts()
+        await contextState.setIcon(id, symbol: symbol, image: image)
     }
 
     @MainActor
     func setCollectionIcon(_ id: String, symbol: String, image: Data?) async {
-        guard image == nil || (image?.count ?? 0) <= 500_000 else {
-            actionError = "iconTooLarge"
-            return
-        }
-        await perform { try await store.setCollectionIcon(id: id, symbol: symbol, image: image) }
-        await loadContexts()
+        await collectionState.setIcon(id, symbol: symbol, image: image)
     }
 
-    func relateAssets(_ sourceID: String, typeID: String, to targetID: String) async {
-        guard sourceID != targetID else { return }
-        await perform { try await store.relateAssets(sourceID, typeID: typeID, targetID) }
-        await loadContexts()
+    func relateAssets(_ sourceID: String, typeID: String, to targetID: String, note: String = "") async {
+        await contextState.relateAssets(sourceID, typeID: typeID, to: targetID, note: note)
+    }
+
+    /// Indexed files and folders. A set or a context limits the list to its members; otherwise every workspace is searched.
+    func searchObjects(name: String, collectionID: String?, contextID: String?, excluding: String?) async -> [FileNode] {
+        let roots = workspaces.map(\.path)
+        do {
+            return try await store.searchAssets(
+                name: name, roots: roots, collectionID: collectionID, contextID: contextID, excluding: excluding
+            )
+        } catch {
+            return []
+        }
     }
 
     @MainActor
@@ -399,7 +439,6 @@ final class AppModel: ObservableObject {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         await perform { try await store.setMetadata(owner, ownerID, key: key, value: value) }
-        await loadContextDetail()
     }
 
     /// Detail for a context that is not necessarily the one selected in the sidebar.
@@ -428,145 +467,69 @@ final class AppModel: ObservableObject {
         return detail
     }
 
-    // MARK: - Managing kinds, roles and relation types
-
     @MainActor
     @discardableResult
     func createKind(en: String, tr: String, symbol: String) async -> String? {
-        guard Bilingual.make(en: en, tr: tr) != nil else { return nil }
-        var id: String?
-        let color = Self.kindPalette[kinds.count % Self.kindPalette.count]
-        await perform { id = try await store.createKind(name: en, nameTR: tr, symbol: Self.nonEmpty(symbol) ?? "circle", color: color) }
-        await loadContexts()
-        return id
+        await contextState.createKind(en: en, tr: tr, symbol: symbol)
     }
 
     @MainActor
-    func updateKind(_ kind: ContextKind) async {
-        guard Bilingual.make(en: kind.name, tr: kind.nameTR) != nil else { return }
-        await perform {
-            try await store.updateKind(
-                id: kind.id, name: kind.name, nameTR: kind.nameTR,
-                symbol: Self.nonEmpty(kind.symbol) ?? "circle", color: kind.color
-            )
-        }
-        await loadContexts()
-    }
-
-    /// Colors handed to new kinds in turn; any can be changed afterwards.
-    static let kindPalette = ["#E5735A", "#E0A43C", "#4FA3E0", "#9A7BEA", "#4DB38A", "#D9669B", "#5BB8B0", "#B08A5A"]
+    func updateKind(_ kind: ContextKind) async { await contextState.updateKind(kind) }
 
     @MainActor
-    func deleteKind(_ kind: ContextKind) async {
-        await perform { try await store.deleteKind(id: kind.id) }
-        await loadContexts()
-    }
+    func deleteKind(_ kind: ContextKind) async { await contextState.deleteKind(kind) }
 
     @MainActor
     func addStatus(to kind: ContextKind, en: String, tr: String, isClosed: Bool) async {
-        guard Bilingual.make(en: en, tr: tr) != nil else { return }
-        await perform { try await store.addStatus(kindID: kind.id, name: en, nameTR: tr, isClosed: isClosed) }
-        await loadContexts()
+        await contextState.addStatus(to: kind, en: en, tr: tr, isClosed: isClosed)
     }
 
     @MainActor
-    func updateStatus(_ status: ContextStatus) async {
-        guard Bilingual.make(en: status.name, tr: status.nameTR) != nil else { return }
-        await perform { try await store.updateStatus(status) }
-        await loadContexts()
-    }
+    func updateStatus(_ status: ContextStatus) async { await contextState.updateStatus(status) }
 
     @MainActor
-    func deleteStatus(_ status: ContextStatus) async {
-        await perform { try await store.deleteStatus(id: status.id) }
-        await loadContexts()
-    }
+    func deleteStatus(_ status: ContextStatus) async { await contextState.deleteStatus(status) }
 
     @MainActor
     func moveStatus(_ status: ContextStatus, by offset: Int) async {
-        guard var ids = kind(status.kindID)?.statuses.map(\.id),
-              let index = ids.firstIndex(of: status.id),
-              ids.indices.contains(index + offset) else { return }
-        ids.swapAt(index, index + offset)
-        await perform { try await store.reorderStatuses(ids) }
-        await loadContexts()
+        await contextState.moveStatus(status, by: offset)
     }
 
     @MainActor
     @discardableResult
     func createRole(en: String, tr: String, archiveBehavior: ArchiveBehavior) async -> Role? {
-        guard Bilingual.make(en: en, tr: tr) != nil else { return nil }
-        var role: Role?
-        await perform { role = try await store.createRole(name: en, nameTR: tr, archiveBehavior: archiveBehavior) }
-        await loadContexts()
-        return role
+        await contextState.createRole(en: en, tr: tr, archiveBehavior: archiveBehavior)
     }
 
     @MainActor
-    func updateRole(_ role: Role) async {
-        guard Bilingual.make(en: role.name, tr: role.nameTR) != nil else { return }
-        await perform { try await store.updateRole(role) }
-        await loadContexts()
-    }
+    func updateRole(_ role: Role) async { await contextState.updateRole(role) }
 
     @MainActor
-    func deleteRole(_ role: Role) async {
-        await perform { try await store.deleteRole(id: role.id) }
-        await loadContexts()
-    }
+    func deleteRole(_ role: Role) async { await contextState.deleteRole(role) }
 
     @MainActor
     func createRelationType(label: String, labelTR: String, inverse: String, inverseTR: String) async {
-        guard Bilingual.make(en: label, tr: labelTR) != nil else { return }
-        await perform {
-            try await store.createRelationType(label: label, labelTR: labelTR, inverseLabel: inverse, inverseTR: inverseTR)
-        }
-        await loadContexts()
+        await contextState.createRelationType(label: label, labelTR: labelTR, inverse: inverse, inverseTR: inverseTR)
     }
 
     @MainActor
-    func updateRelationType(_ type: RelationType) async {
-        guard Bilingual.make(en: type.label, tr: type.labelTR) != nil,
-              Bilingual.make(en: type.inverseLabel, tr: type.inverseLabelTR) != nil else { return }
-        await perform { try await store.updateRelationType(type) }
-        await loadContexts()
-    }
+    func updateRelationType(_ type: RelationType) async { await contextState.updateRelationType(type) }
 
     @MainActor
-    func deleteRelationType(_ type: RelationType) async {
-        await perform { try await store.deleteRelationType(id: type.id) }
-        await loadContexts()
-    }
-
-    // MARK: - Private
-
-    @MainActor
-    private func loadContextDetail() async {
-        guard let context = selectedContext else {
-            contextDetail = nil
-            return
-        }
-        await perform {
-            contextDetail = ContextDetail(
-                links: try await store.links(inContext: context.id),
-                relations: try await store.relations(of: context.id),
-                metadata: try await store.metadata(.context, context.id)
-            )
-        }
-    }
+    func deleteRelationType(_ type: RelationType) async { await contextState.deleteRelationType(type) }
 
     func collection(_ id: String) -> CollectionItem? {
-        collections.first { $0.id == id }
+        collectionState.item(id)
     }
 
     /// Sidebar tree. A context with a parent sits under that parent. A root context sits under each set it belongs to, or at the root when it belongs to none.
-    func structureBranches() -> [StructureBranch] {
+    func structureBranches(contexts: [ContextItem], collections: [CollectionItem], members: [CollectionMember]) -> [StructureBranch] {
         let setsByParent = Dictionary(grouping: collections, by: { $0.parentID ?? "" })
         let contextsByParent = Dictionary(grouping: contexts, by: { $0.parentID ?? "" })
-        let membersBySet = Dictionary(grouping: collectionMembers, by: \.collectionID)
+        let membersBySet = Dictionary(grouping: members, by: \.collectionID)
         var contextByID: [String: ContextItem] = [:]
         for item in contexts { contextByID[item.id] = item }
-        let contextsInASet = Set(collectionMembers.filter { $0.kind == .context }.map(\.memberID))
+        let contextsInASet = Set(members.filter { $0.kind == .context }.map(\.memberID))
 
         func contextNode(_ item: ContextItem, seen: inout Set<String>) -> StructureBranch? {
             guard seen.insert(item.id).inserted else { return nil }
@@ -590,7 +553,7 @@ final class AppModel: ObservableObject {
                 if let node = contextNode(item, seen: &seenContexts) { kids.append(node) }
             }
             return StructureBranch(
-                kind: .collection(set.id), title: set.name, symbol: set.iconSymbol.isEmpty ? "square.stack" : set.iconSymbol,
+                kind: .collection(set.id), title: set.name, symbol: set.iconSymbol.isEmpty ? IconChoices.setSymbol : set.iconSymbol,
                 color: nil, iconImage: set.iconImage,
                 children: kids.isEmpty ? nil : kids
             )
@@ -609,11 +572,27 @@ final class AppModel: ObservableObject {
     }
 
     func entries(in selection: SidebarSelection) -> [BrowseEntry] {
+        entries(
+            in: selection,
+            contexts: contextState.contexts,
+            links: contextState.allLinks,
+            collections: collectionState.collections,
+            members: collectionState.members
+        )
+    }
+
+    func entries(
+        in selection: SidebarSelection,
+        contexts: [ContextItem],
+        links: [AssetLink],
+        collections: [CollectionItem],
+        members: [CollectionMember]
+    ) -> [BrowseEntry] {
         switch selection {
         case .collection(let id):
-            return collectionEntries(id)
+            return collectionEntries(id, contexts: contexts, collections: collections, members: members)
         case .context(let id):
-            return contextEntries(id)
+            return contextEntries(id, contexts: contexts, links: links)
         case .workspace, .asset:
             return []
         }
@@ -628,15 +607,15 @@ final class AppModel: ObservableObject {
             var ids = Set<String>()
             func walk(_ id: String) {
                 guard ids.insert(id).inserted else { return }
-                for child in contexts where child.parentID == id { walk(child.id) }
+                for child in contextState.contexts where child.parentID == id { walk(child.id) }
             }
             walk(id)
             return ids
         case .collection(let id):
-            var ids = Set(collectionMembers.filter { $0.collectionID == id && $0.kind == .context }.map(\.memberID))
+            var ids = Set(collectionState.members.filter { $0.collectionID == id && $0.kind == .context }.map(\.memberID))
             var pending = Array(ids)
             while let current = pending.popLast() {
-                for child in contexts where child.parentID == current && ids.insert(child.id).inserted {
+                for child in contextState.contexts where child.parentID == current && ids.insert(child.id).inserted {
                     pending.append(child.id)
                 }
             }
@@ -644,9 +623,11 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func collectionEntries(_ id: String) -> [BrowseEntry] {
+    private func collectionEntries(
+        _ id: String, contexts: [ContextItem], collections: [CollectionItem], members allMembers: [CollectionMember]
+    ) -> [BrowseEntry] {
         var entries: [BrowseEntry] = collections.filter { $0.parentID == id }.map { .collection($0) }
-        let members = collectionMembers.filter { $0.collectionID == id }
+        let members = allMembers.filter { $0.collectionID == id }
         let memberContexts = Set(members.filter { $0.kind == .context }.map(\.memberID))
         for item in contexts where memberContexts.contains(item.id) {
             if let parent = item.parentID, memberContexts.contains(parent) { continue }
@@ -658,10 +639,10 @@ final class AppModel: ObservableObject {
         return entries
     }
 
-    private func contextEntries(_ id: String) -> [BrowseEntry] {
+    private func contextEntries(_ id: String, contexts: [ContextItem], links: [AssetLink]) -> [BrowseEntry] {
         var entries: [BrowseEntry] = contexts.filter { $0.parentID == id }.map { .context($0) }
         var seen = Set<String>()
-        for link in allLinks where link.context.id == id && seen.insert(link.asset.id).inserted {
+        for link in links where link.context.id == id && seen.insert(link.asset.id).inserted {
             entries.append(.file(link.asset))
         }
         return entries
@@ -682,6 +663,49 @@ final class AppModel: ObservableObject {
     }
 
     @MainActor
+    func featureTemplateUses(_ templateID: String) async -> [FeatureUse] {
+        await named(await features.templatePlacements(templateID))
+    }
+
+    func featureFieldUses(_ fieldID: String) async -> [FeatureUse] {
+        await named(await features.fieldPlacements(fieldID))
+    }
+
+    private func named(_ rows: [FeaturePlacement]) async -> [FeatureUse] {
+        let assetIDs = rows.filter { $0.owner == FeatureOwner.asset.rawValue }.map(\.ownerID)
+        let stored = (try? await store.assetNames(assetIDs)) ?? [:]
+        return rows.map { row in
+            FeatureUse(owner: row.owner, ownerID: row.ownerID, name: name(for: row, assets: stored), value: row.value)
+        }
+    }
+
+    private func name(for row: FeaturePlacement, assets: [String: String]) -> String {
+        switch row.owner {
+        case FeatureOwner.asset.rawValue:
+            return index.byID[row.ownerID]?.name ?? assets[row.ownerID] ?? row.ownerID
+        case FeatureOwner.context.rawValue:
+            return contextState.contexts.first { $0.id == row.ownerID }?.title ?? row.ownerID
+        case FeatureOwner.kind.rawValue:
+            guard let kind = contextState.kinds.first(where: { $0.id == row.ownerID }) else { return row.ownerID }
+            return language.pick(en: kind.name, tr: kind.nameTR)
+        case FeatureOwner.status.rawValue:
+            for kind in contextState.kinds {
+                if let status = kind.statuses.first(where: { $0.id == row.ownerID }) {
+                    return language.pick(en: status.name, tr: status.nameTR)
+                }
+            }
+            return row.ownerID
+        case FeatureOwner.role.rawValue:
+            guard let role = contextState.roles.first(where: { $0.id == row.ownerID }) else { return row.ownerID }
+            return language.pick(en: role.name, tr: role.nameTR)
+        case FeatureOwner.relation.rawValue:
+            guard let type = contextState.relationTypes.first(where: { $0.id == row.ownerID }) else { return row.ownerID }
+            return language.pick(en: type.label, tr: type.labelTR)
+        default:
+            return row.ownerID
+        }
+    }
+
     private func perform(_ body: () async throws -> Void) async {
         do {
             try await body()
@@ -694,6 +718,11 @@ final class AppModel: ObservableObject {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
+}
+
+struct BrowseLocation: Equatable {
+    var selection: SidebarSelection?
+    var folderID: String?
 }
 
 enum SidebarSelection: Hashable {

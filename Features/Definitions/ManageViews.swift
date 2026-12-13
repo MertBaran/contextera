@@ -15,17 +15,8 @@ struct ManageView: View {
             FeaturesPane(model: model)
                 .tabItem { Label(model.t(.features), systemImage: "square.grid.3x3") }
         }
-        .frame(width: 860, height: 640)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Text(model.t(.language))
-                    .foregroundStyle(.secondary)
-                LanguagePicker(model: model)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
+        .frame(minWidth: 860, minHeight: 640)
+        .background(FocusResign())
         .alert(model.t(.somethingWentWrong), isPresented: Binding(
             get: { model.actionError != nil },
             set: { if !$0 { model.actionError = nil } }
@@ -34,58 +25,7 @@ struct ManageView: View {
         } message: {
             Text(model.say(model.actionError ?? ""))
         }
-        .task { await model.loadContexts() }
-    }
-}
-
-struct LanguagePicker: View {
-    @ObservedObject var model: AppModel
-
-    var body: some View {
-        Picker(model.t(.language), selection: Binding(
-            get: { model.language },
-            set: { model.setLanguage($0) }
-        )) {
-            Text(model.t(.turkish)).tag(AppLanguage.tr)
-            Text(model.t(.english)).tag(AppLanguage.en)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(width: 180)
-    }
-}
-
-// MARK: - Two languages
-
-/// The language the user is working in, then the other one. An empty other side copies the filled side on save.
-struct NamePair: View {
-    @ObservedObject var model: AppModel
-    @Binding var primary: String
-    @Binding var other: String
-    var primaryLabel: String
-    var onSubmit: () -> Void = {}
-
-    var body: some View {
-        TextField(primaryLabel, text: $primary)
-            .onSubmit(onSubmit)
-        TextField(NamePair.otherName(model.language), text: $other)
-            .onSubmit(onSubmit)
-            .help(model.t(.sameIfEmpty))
-    }
-
-    static func otherName(_ language: AppLanguage) -> String {
-        language == .tr ? "English" : "Türkçe"
-    }
-
-    static func stored(primary: String, other: String, language: AppLanguage) -> (en: String, tr: String) {
-        language == .tr ? (other, primary) : (primary, other)
-    }
-
-    static func fields(en: String, tr: String, language: AppLanguage) -> (primary: String, other: String) {
-        switch language {
-        case .tr: return (tr.isEmpty ? en : tr, en == tr ? "" : en)
-        case .en: return (en.isEmpty ? tr : en, en == tr ? "" : tr)
-        }
+        .task { await model.contextState.reload() }
     }
 }
 
@@ -93,23 +33,24 @@ struct NamePair: View {
 
 private struct KindsPane: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
     @State private var selection: String?
-    @State private var newPrimary = ""
-    @State private var newOther = ""
+    @State private var newEnglish = ""
+    @State private var newTurkish = ""
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
                 List(selection: $selection) {
-                    ForEach(model.kinds) { kind in
+                    ForEach(contextState.kinds) { kind in
                         Label(model.language.pick(en: kind.name, tr: kind.nameTR), systemImage: SymbolField.valid(kind.symbol) ? kind.symbol : "circle")
                             .tag(kind.id)
                     }
                 }
                 VStack(spacing: 6) {
-                    NamePair(model: model, primary: $newPrimary, other: $newOther, primaryLabel: model.t(.newKind), onSubmit: add)
+                    TranslationField(model: model, label: model.t(.newKind), english: $newEnglish, turkish: $newTurkish, onSubmit: add)
                     Button(model.t(.add), action: add)
-                        .disabled(newPrimary.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!model.language.hasText(en: newEnglish, tr: newTurkish))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(8)
@@ -117,9 +58,9 @@ private struct KindsPane: View {
             .frame(minWidth: 220, maxWidth: 260)
 
             Group {
-                if let id = selection, let kind = model.kind(id) {
+                if let id = selection, let kind = contextState.kind(id) {
                     KindEditor(model: model, kind: kind)
-                        .id("\(kind.id)|\(model.language.rawValue)")
+                        .id(kind.id)
                 } else {
                     ContentUnavailableView(model.t(.selectKind), systemImage: "square.stack.3d.up",
                                            description: Text(model.t(.selectKindDetail)))
@@ -128,17 +69,18 @@ private struct KindsPane: View {
             .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
-            if selection == nil { selection = model.kinds.first?.id }
+            if selection == nil { selection = contextState.kinds.first?.id }
         }
     }
 
     private func add() {
-        let pair = NamePair.stored(primary: newPrimary, other: newOther, language: model.language)
+        let english = newEnglish
+        let turkish = newTurkish
         Task {
-            if let id = await model.createKind(en: pair.en, tr: pair.tr, symbol: "circle") {
+            if let id = await model.createKind(en: english, tr: turkish, symbol: "circle") {
                 selection = id
-                newPrimary = ""
-                newOther = ""
+                newEnglish = ""
+                newTurkish = ""
             }
         }
     }
@@ -146,28 +88,29 @@ private struct KindsPane: View {
 
 private struct KindEditor: View {
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
     let kind: ContextKind
 
-    @State private var primary: String
-    @State private var other: String
+    @State private var english: String
+    @State private var turkish: String
     @State private var symbol: String
-    @State private var newPrimary = ""
-    @State private var newOther = ""
+    @State private var newEnglish = ""
+    @State private var newTurkish = ""
     @State private var newStatusClosed = false
+    @State private var confirmingDelete = false
 
     init(model: AppModel, kind: ContextKind) {
         self.model = model
         self.kind = kind
-        let fields = NamePair.fields(en: kind.name, tr: kind.nameTR, language: model.language)
-        _primary = State(initialValue: fields.primary)
-        _other = State(initialValue: fields.other)
+        _english = State(initialValue: kind.name)
+        _turkish = State(initialValue: kind.nameTR)
         _symbol = State(initialValue: kind.symbol)
     }
 
     var body: some View {
         Form {
             Section {
-                NamePair(model: model, primary: $primary, other: $other, primaryLabel: model.t(.name), onSubmit: save)
+                TranslationField(model: model, label: model.t(.name), english: $english, turkish: $turkish, onSubmit: save)
                 SymbolField(model: model, symbol: $symbol, onSubmit: save)
                 Button(model.t(.save), action: save)
             }
@@ -181,15 +124,15 @@ private struct KindEditor: View {
                         canMoveUp: index > 0,
                         canMoveDown: index < kind.statuses.count - 1
                     )
-                    .id("\(status.id)|\(status.name)|\(status.nameTR)|\(status.isClosed)|\(model.language.rawValue)")
+                    .id("\(status.id)|\(status.name)|\(status.nameTR)|\(status.isClosed)")
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    NamePair(model: model, primary: $newPrimary, other: $newOther, primaryLabel: model.t(.newStatus), onSubmit: addStatus)
+                    TranslationField(model: model, label: model.t(.newStatus), english: $newEnglish, turkish: $newTurkish, onSubmit: addStatus)
                     HStack {
                         Toggle(model.t(.closed), isOn: $newStatusClosed)
                         Spacer()
                         Button(model.t(.add), action: addStatus)
-                            .disabled(newPrimary.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .disabled(!model.language.hasText(en: newEnglish, tr: newTurkish))
                     }
                 }
             } header: {
@@ -205,9 +148,7 @@ private struct KindEditor: View {
             }
 
             Section {
-                Button(model.t(.deleteKind), role: .destructive) {
-                    Task { await model.deleteKind(kind) }
-                }
+                Button(model.t(.deleteKind), role: .destructive) { confirmingDelete = true }
             } footer: {
                 Text(model.t(.deleteKindFooter))
                     .font(.caption)
@@ -216,11 +157,40 @@ private struct KindEditor: View {
         }
         .formStyle(.grouped)
         .onDisappear(perform: save)
+        .alert(deleteTitle, isPresented: $confirmingDelete) {
+            if kindUsers.isEmpty {
+                Button(model.t(.delete), role: .destructive) { Task { await model.deleteKind(kind) } }
+                Button(model.t(.cancel), role: .cancel) {}
+            } else {
+                Button(model.t(.ok)) {}
+            }
+        } message: {
+            Text(deleteMessage)
+        }
+    }
+
+    private var kindUsers: [ContextItem] {
+        contextState.contexts.filter { $0.kindID == kind.id }
+    }
+
+    private var deleteTitle: String {
+        kindUsers.isEmpty
+            ? String(format: model.t(.kindDeleteConfirm), languageName)
+            : model.t(.deleteKind)
+    }
+
+    private var deleteMessage: String {
+        guard !kindUsers.isEmpty else { return model.t(.deleteKindFooter) }
+        let names = kindUsers.prefix(12).map(\.title).joined(separator: "\n")
+        return String(format: model.t(.kindUsedBy), kindUsers.count, names)
+    }
+
+    private var languageName: String {
+        model.language.pick(en: kind.name, tr: kind.nameTR)
     }
 
     private func save() {
-        let pair = NamePair.stored(primary: primary, other: other, language: model.language)
-        guard let names = Bilingual.make(en: pair.en, tr: pair.tr) else { return }
+        guard let names = Bilingual.make(en: english, tr: turkish) else { return }
         guard names.en != kind.name || names.tr != kind.nameTR || symbol != kind.symbol else { return }
         var updated = kind
         updated.name = names.en
@@ -230,12 +200,13 @@ private struct KindEditor: View {
     }
 
     private func addStatus() {
-        let pair = NamePair.stored(primary: newPrimary, other: newOther, language: model.language)
+        let english = newEnglish
+        let turkish = newTurkish
         let closed = newStatusClosed
-        newPrimary = ""
-        newOther = ""
+        newEnglish = ""
+        newTurkish = ""
         newStatusClosed = false
-        Task { await model.addStatus(to: kind, en: pair.en, tr: pair.tr, isClosed: closed) }
+        Task { await model.addStatus(to: kind, en: english, tr: turkish, isClosed: closed) }
     }
 }
 
@@ -246,8 +217,8 @@ private struct StatusRow: View {
     let canMoveUp: Bool
     let canMoveDown: Bool
 
-    @State private var primary: String
-    @State private var other: String
+    @State private var english: String
+    @State private var turkish: String
     @State private var showingFeatures = false
 
     init(model: AppModel, status: ContextStatus, isInitial: Bool, canMoveUp: Bool, canMoveDown: Bool) {
@@ -256,17 +227,13 @@ private struct StatusRow: View {
         self.isInitial = isInitial
         self.canMoveUp = canMoveUp
         self.canMoveDown = canMoveDown
-        let fields = NamePair.fields(en: status.name, tr: status.nameTR, language: model.language)
-        _primary = State(initialValue: fields.primary)
-        _other = State(initialValue: fields.other)
+        _english = State(initialValue: status.name)
+        _turkish = State(initialValue: status.nameTR)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TextField(model.t(.status), text: $primary)
-                    .labelsHidden()
-                    .onSubmit(save)
+        HStack {
+            TranslationField(model: model, label: model.t(.status), english: $english, turkish: $turkish, showsLabel: false, onSubmit: save)
                 if isInitial {
                     Text(model.t(.initial))
                         .font(.caption)
@@ -295,10 +262,6 @@ private struct StatusRow: View {
                     Task { await model.deleteStatus(status) }
                 }
                 IconButton(symbol: "checkmark", help: model.t(.save), action: save)
-            }
-            TextField(NamePair.otherName(model.language), text: $other)
-                .font(.caption)
-                .onSubmit(save)
         }
         .onDisappear(perform: save)
         .sheet(isPresented: $showingFeatures) {
@@ -310,8 +273,7 @@ private struct StatusRow: View {
     }
 
     private func save() {
-        let pair = NamePair.stored(primary: primary, other: other, language: model.language)
-        guard let names = Bilingual.make(en: pair.en, tr: pair.tr) else { return }
+        guard let names = Bilingual.make(en: english, tr: turkish) else { return }
         guard names.en != status.name || names.tr != status.nameTR else { return }
         var updated = status
         updated.name = names.en
@@ -351,24 +313,25 @@ private struct SymbolField: View {
 
 private struct RolesPane: View {
     @ObservedObject var model: AppModel
-    @State private var newPrimary = ""
-    @State private var newOther = ""
+    @EnvironmentObject private var contextState: ContextsModel
+    @State private var newEnglish = ""
+    @State private var newTurkish = ""
     @State private var newBehavior: ArchiveBehavior = .follow
 
     var body: some View {
         Form {
             Section {
-                ForEach(model.roles) { role in
+                ForEach(contextState.roles) { role in
                     RoleRow(model: model, role: role)
-                        .id("\(role.id)|\(role.name)|\(role.nameTR)|\(role.archiveBehavior.rawValue)|\(model.language.rawValue)")
+                        .id("\(role.id)|\(role.name)|\(role.nameTR)|\(role.archiveBehavior.rawValue)")
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    NamePair(model: model, primary: $newPrimary, other: $newOther, primaryLabel: model.t(.newRole), onSubmit: add)
+                    TranslationField(model: model, label: model.t(.newRole), english: $newEnglish, turkish: $newTurkish, onSubmit: add)
                     HStack {
                         BehaviorPicker(model: model, behavior: $newBehavior)
                         Spacer()
                         Button(model.t(.add), action: add)
-                            .disabled(newPrimary.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .disabled(!model.language.hasText(en: newEnglish, tr: newTurkish))
                     }
                 }
             } footer: {
@@ -381,35 +344,32 @@ private struct RolesPane: View {
     }
 
     private func add() {
-        let pair = NamePair.stored(primary: newPrimary, other: newOther, language: model.language)
+        let english = newEnglish
+        let turkish = newTurkish
         let behavior = newBehavior
-        newPrimary = ""
-        newOther = ""
-        Task { await model.createRole(en: pair.en, tr: pair.tr, archiveBehavior: behavior) }
+        newEnglish = ""
+        newTurkish = ""
+        Task { await model.createRole(en: english, tr: turkish, archiveBehavior: behavior) }
     }
 }
 
 private struct RoleRow: View {
     @ObservedObject var model: AppModel
     let role: Role
-    @State private var primary: String
-    @State private var other: String
+    @State private var english: String
+    @State private var turkish: String
     @State private var showingFeatures = false
 
     init(model: AppModel, role: Role) {
         self.model = model
         self.role = role
-        let fields = NamePair.fields(en: role.name, tr: role.nameTR, language: model.language)
-        _primary = State(initialValue: fields.primary)
-        _other = State(initialValue: fields.other)
+        _english = State(initialValue: role.name)
+        _turkish = State(initialValue: role.nameTR)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TextField(model.t(.role), text: $primary)
-                    .labelsHidden()
-                    .onSubmit(save)
+        HStack {
+            TranslationField(model: model, label: model.t(.role), english: $english, turkish: $turkish, showsLabel: false, onSubmit: save)
                 BehaviorPicker(model: model, behavior: Binding(
                     get: { role.archiveBehavior },
                     set: { behavior in
@@ -425,10 +385,6 @@ private struct RoleRow: View {
                     Task { await model.deleteRole(role) }
                 }
                 IconButton(symbol: "checkmark", help: model.t(.save), action: save)
-            }
-            TextField(NamePair.otherName(model.language), text: $other)
-                .font(.caption)
-                .onSubmit(save)
         }
         .onDisappear(perform: save)
         .sheet(isPresented: $showingFeatures) {
@@ -437,8 +393,7 @@ private struct RoleRow: View {
     }
 
     private func save() {
-        let pair = NamePair.stored(primary: primary, other: other, language: model.language)
-        guard let names = Bilingual.make(en: pair.en, tr: pair.tr) else { return }
+        guard let names = Bilingual.make(en: english, tr: turkish) else { return }
         guard names.en != role.name || names.tr != role.nameTR else { return }
         var updated = role
         updated.name = names.en
@@ -466,23 +421,24 @@ private struct BehaviorPicker: View {
 
 private struct RelationTypesPane: View {
     @ObservedObject var model: AppModel
-    @State private var newPrimary = ""
-    @State private var newOther = ""
-    @State private var newInversePrimary = ""
-    @State private var newInverseOther = ""
+    @EnvironmentObject private var contextState: ContextsModel
+    @State private var newEnglish = ""
+    @State private var newTurkish = ""
+    @State private var newInverseEnglish = ""
+    @State private var newInverseTurkish = ""
 
     var body: some View {
         Form {
             Section {
-                ForEach(model.relationTypes) { type in
+                ForEach(contextState.relationTypes) { type in
                     RelationTypeRow(model: model, type: type)
-                        .id("\(type.id)|\(type.label)|\(type.labelTR)|\(type.inverseLabel)|\(type.inverseLabelTR)|\(model.language.rawValue)")
+                        .id("\(type.id)|\(type.label)|\(type.labelTR)|\(type.inverseLabel)|\(type.inverseLabelTR)")
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    NamePair(model: model, primary: $newPrimary, other: $newOther, primaryLabel: model.t(.label), onSubmit: add)
-                    NamePair(model: model, primary: $newInversePrimary, other: $newInverseOther, primaryLabel: model.t(.inverse), onSubmit: add)
+                    TranslationField(model: model, label: model.t(.label), english: $newEnglish, turkish: $newTurkish, onSubmit: add)
+                    TranslationField(model: model, label: model.t(.inverse), english: $newInverseEnglish, turkish: $newInverseTurkish, onSubmit: add)
                     Button(model.t(.add), action: add)
-                        .disabled(newPrimary.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!model.language.hasText(en: newEnglish, tr: newTurkish))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             } footer: {
@@ -495,15 +451,17 @@ private struct RelationTypesPane: View {
     }
 
     private func add() {
-        let label = NamePair.stored(primary: newPrimary, other: newOther, language: model.language)
-        let inverse = NamePair.stored(primary: newInversePrimary, other: newInverseOther, language: model.language)
-        newPrimary = ""
-        newOther = ""
-        newInversePrimary = ""
-        newInverseOther = ""
+        let english = newEnglish
+        let turkish = newTurkish
+        let inverseEnglish = newInverseEnglish
+        let inverseTurkish = newInverseTurkish
+        newEnglish = ""
+        newTurkish = ""
+        newInverseEnglish = ""
+        newInverseTurkish = ""
         Task {
             await model.createRelationType(
-                label: label.en, labelTR: label.tr, inverse: inverse.en, inverseTR: inverse.tr
+                label: english, labelTR: turkish, inverse: inverseEnglish, inverseTR: inverseTurkish
             )
         }
     }
@@ -512,48 +470,34 @@ private struct RelationTypesPane: View {
 private struct RelationTypeRow: View {
     @ObservedObject var model: AppModel
     let type: RelationType
-    @State private var primary: String
-    @State private var other: String
-    @State private var inversePrimary: String
-    @State private var inverseOther: String
+    @State private var english: String
+    @State private var turkish: String
+    @State private var inverseEnglish: String
+    @State private var inverseTurkish: String
     @State private var showingFeatures = false
 
     init(model: AppModel, type: RelationType) {
         self.model = model
         self.type = type
-        let label = NamePair.fields(en: type.label, tr: type.labelTR, language: model.language)
-        let inverse = NamePair.fields(en: type.inverseLabel, tr: type.inverseLabelTR, language: model.language)
-        _primary = State(initialValue: label.primary)
-        _other = State(initialValue: label.other)
-        _inversePrimary = State(initialValue: inverse.primary)
-        _inverseOther = State(initialValue: inverse.other)
+        _english = State(initialValue: type.label)
+        _turkish = State(initialValue: type.labelTR)
+        _inverseEnglish = State(initialValue: type.inverseLabel)
+        _inverseTurkish = State(initialValue: type.inverseLabelTR)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TextField(model.t(.label), text: $primary)
-                    .onSubmit(save)
-                Image(systemName: "arrow.left.arrow.right")
-                    .foregroundStyle(.secondary)
-                TextField(model.t(.inverse), text: $inversePrimary)
-                    .onSubmit(save)
-                IconButton(symbol: "square.grid.3x3", help: model.t(.features)) {
-                    showingFeatures = true
-                }
-                IconButton(symbol: "minus.circle", help: model.t(.deleteRelation)) {
-                    Task { await model.deleteRelationType(type) }
-                }
-                IconButton(symbol: "checkmark", help: model.t(.save), action: save)
+        HStack {
+            TranslationField(model: model, label: model.t(.label), english: $english, turkish: $turkish, showsLabel: false, onSubmit: save)
+            Image(systemName: "arrow.left.arrow.right")
+                .foregroundStyle(.secondary)
+            TranslationField(model: model, label: model.t(.inverse), english: $inverseEnglish, turkish: $inverseTurkish, showsLabel: false, onSubmit: save)
+            IconButton(symbol: "square.grid.3x3", help: model.t(.features)) {
+                showingFeatures = true
             }
-            HStack {
-                TextField(NamePair.otherName(model.language), text: $other)
-                    .font(.caption)
-                    .onSubmit(save)
-                TextField(NamePair.otherName(model.language), text: $inverseOther)
-                    .font(.caption)
-                    .onSubmit(save)
+            IconButton(symbol: "minus.circle", help: model.t(.deleteRelation)) {
+                Task { await model.deleteRelationType(type) }
             }
+            IconButton(symbol: "checkmark", help: model.t(.save), action: save)
         }
         .onDisappear(perform: save)
         .sheet(isPresented: $showingFeatures) {
@@ -565,10 +509,8 @@ private struct RelationTypeRow: View {
     }
 
     private func save() {
-        let label = NamePair.stored(primary: primary, other: other, language: model.language)
-        let inverse = NamePair.stored(primary: inversePrimary, other: inverseOther, language: model.language)
-        guard let labels = Bilingual.make(en: label.en, tr: label.tr),
-              let inverses = Bilingual.make(en: inverse.en, tr: inverse.tr) else { return }
+        guard let labels = Bilingual.make(en: english, tr: turkish),
+              let inverses = Bilingual.make(en: inverseEnglish, tr: inverseTurkish) else { return }
         guard labels.en != type.label || labels.tr != type.labelTR
                 || inverses.en != type.inverseLabel || inverses.tr != type.inverseLabelTR else { return }
         var updated = type
@@ -581,6 +523,29 @@ private struct RelationTypeRow: View {
 }
 
 // MARK: - Shared
+
+struct UserSettingsView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        TabView {
+            Form {
+                Picker(model.t(.language), selection: Binding(
+                    get: { model.language },
+                    set: { model.setLanguage($0) }
+                )) {
+                    Text(model.t(.turkish)).tag(AppLanguage.tr)
+                    Text(model.t(.english)).tag(AppLanguage.en)
+                }
+                .pickerStyle(.radioGroup)
+            }
+            .formStyle(.grouped)
+            .tabItem { Label(model.t(.userSettings), systemImage: "person.crop.circle") }
+        }
+        .frame(minWidth: 420, minHeight: 240)
+        .background(FocusResign())
+    }
+}
 
 struct IconButton: View {
     let symbol: String

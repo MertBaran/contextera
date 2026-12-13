@@ -3,59 +3,114 @@ import SwiftUI
 /// Contexts, the assets linked to them, and the relations between contexts.
 struct GraphView: View {
     @ObservedObject var model: AppModel
-    /// When set, only these contexts are drawn. Nil draws every context.
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var collectionState: CollectionsModel
+    /// When set, only these contexts are drawn. Nil draws every context. Ignored when `place` is set.
     var focusContextIDs: Set<String>? = nil
+    /// The rows of the place being viewed: a folder, a set, or a context. The graph draws these, not the whole map.
+    var place: [BrowseEntry]? = nil
+    /// When true, the side panel opens as soon as a node is selected. Workspace turns this off and uses the info button.
+    var detailFollowsSelection = true
+    var detailOpen = true
+    var onInspect: () -> Void = {}
+    var onCloseDetail: () -> Void = {}
+    /// Reports the selected row id (`set:`, `ctx:`, `file:`) so the surrounding inspector can show it.
+    var onSelect: (String?) -> Void = { _ in }
     let onOpenAsset: (FileNode) -> Void
 
     /// Unit-square positions, so the layout survives window resizes.
     @State private var positions: [String: CGPoint] = [:]
     @State private var selectedID: String?
-    @State private var relatingAsset: String?
+    @State private var relatingAsset: RowTarget?
     @State private var addingAsset: String?
     @State private var exploration = GraphExploration()
     @State private var assetsByContext: [String: [String]] = [:]
     @State private var displayed = Graph(contexts: [], links: [], relations: [], language: .en)
+    @State private var placeShown = 24
 
     var body: some View {
-        HSplitView {
-            canvas(displayed)
-            if let selectedID, let node = displayed.nodes.first(where: { $0.id == selectedID }) {
-                detail(node)
-                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 460)
+        canvas(displayed)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .inspector(isPresented: Binding(get: { showPanel }, set: { if !$0 { closeDetail() } })) {
+                if let selectedID, let node = displayed.nodes.first(where: { $0.id == selectedID }) {
+                    detail(node)
+                } else {
+                    ContentUnavailableView(
+                        model.t(.noSelection),
+                        systemImage: "info.circle",
+                        description: Text(model.t(.noSelectionDetail))
+                    )
+                }
             }
-        }
         .onAppear { sync() }
-        .onChange(of: model.revision) { sync() }
+        .onChange(of: contextState.revision) { sync() }
+        .onChange(of: collectionState.revision) { sync() }
         .onChange(of: model.language) { refreshGraph() }
         .onChange(of: focusContextIDs) { sync() }
+        .onChange(of: place?.map(\.id) ?? []) { placeShown = 24; sync() }
         .sheet(isPresented: Binding(get: { addingAsset != nil }, set: { if !$0 { addingAsset = nil } })) {
             if let addingAsset {
                 AddToCollectionSheet(model: model, assetIDs: [addingAsset])
             }
         }
-        .sheet(isPresented: Binding(get: { relatingAsset != nil }, set: { if !$0 { relatingAsset = nil } })) {
-            if let relatingAsset {
-                RelateFileSheet(model: model, sourceID: relatingAsset)
-            }
+        .sheet(item: $relatingAsset) { target in
+            RelateFileSheet(model: model, sourceID: target.id)
         }
     }
 
     private var pool: Set<String> {
-        focusContextIDs ?? Set(model.contexts.map(\.id))
+        focusContextIDs ?? Set(contextState.contexts.map(\.id))
+    }
+
+    private var showPanel: Bool {
+        if detailFollowsSelection { return selectedID != nil }
+        return detailOpen
+    }
+
+    private func closeDetail() {
+        selectedID = nil
+        onSelect(nil)
+        onCloseDetail()
+    }
+
+    private func choose(_ node: Graph.Node) {
+        selectedID = node.id
+        onSelect(browseID(of: node))
+    }
+
+    private func browseID(of node: Graph.Node) -> String {
+        switch node.content {
+        case .context(let item): return "ctx:\(item.id)"
+        case .asset(let asset): return "file:\(asset.id)"
+        case .collection(let item): return "set:\(item.id)"
+        }
     }
 
     private func makeGraph() -> Graph {
+        if let place {
+            return Graph(
+                entries: Array(place.prefix(placeShown)),
+                relations: contextState.allRelations,
+                collectionEdges: collectionState.relations,
+                links: contextState.allLinks,
+                language: model.language
+            )
+        }
         let open = exploration.opened.intersection(pool)
         let visibleAssets = exploration.visibleAssets(assetsByContext)
         return Graph(
-            contexts: model.contexts.filter { open.contains($0.id) },
-            links: model.allLinks.filter { open.contains($0.context.id) && visibleAssets.contains($0.asset.id) },
-            relations: model.allRelations.filter { open.contains($0.sourceID) && open.contains($0.targetID) },
+            contexts: contextState.contexts.filter { open.contains($0.id) },
+            links: contextState.allLinks.filter { open.contains($0.context.id) && visibleAssets.contains($0.asset.id) },
+            relations: contextState.allRelations.filter { open.contains($0.sourceID) && open.contains($0.targetID) },
             language: model.language
         )
     }
 
     private func sync() {
+        if place != nil {
+            refreshGraph()
+            return
+        }
         rebuildAssets()
         absorb()
         refreshGraph()
@@ -108,6 +163,16 @@ struct GraphView: View {
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { selectedID = nil }
+                    .overlay(alignment: .bottom) {
+                        if let place, place.count > placeShown {
+                            Button(String(format: model.t(.graphMore), min(place.count - placeShown, 24))) {
+                                placeShown += 24
+                                refreshGraph()
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(8)
+                        }
+                    }
                 }
             }
         }
@@ -124,6 +189,7 @@ struct GraphView: View {
                 Spacer()
                 Button {
                     selectedID = nil
+                    onCloseDetail()
                 } label: {
                     Image(systemName: "xmark")
                 }
@@ -143,6 +209,8 @@ struct GraphView: View {
                 ContextDetailView(model: model, context: item, onOpenContext: { open($0) }, showsWindowTitle: false)
             case .asset(let asset):
                 AssetInspector(model: model, asset: asset, onOpenContext: { open($0) })
+            case .collection(let item):
+                CollectionEditorSheet(model: model, existing: item, parentID: item.parentID, embedded: true)
             }
         }
         .padding(12)
@@ -153,13 +221,15 @@ struct GraphView: View {
         switch node.content {
         case .context(let item): return item.title
         case .asset(let asset): return asset.name
+        case .collection(let item): return item.name
         }
     }
 
     /// Selects a context and, when its items are crowded, spreads the next page around it.
     private func open(_ contextID: String) {
         selectedID = "c:\(contextID)"
-        let relations = model.allRelations.map { ($0.sourceID, $0.targetID) }
+        onSelect("ctx:\(contextID)")
+        let relations = contextState.allRelations.map { ($0.sourceID, $0.targetID) }
         exploration = exploration.opening(contextID, assets: assetsByContext, relations: relations)
         refreshGraph()
     }
@@ -167,7 +237,7 @@ struct GraphView: View {
     private func rebuildAssets() {
         var map: [String: [String]] = [:]
         var seen: [String: Set<String>] = [:]
-        for link in model.allLinks {
+        for link in contextState.allLinks {
             if seen[link.context.id, default: []].insert(link.asset.id).inserted {
                 map[link.context.id, default: []].append(link.asset.id)
             }
@@ -192,8 +262,14 @@ struct GraphView: View {
                 .opacity(item.status.isClosed ? 0.55 : 1)
                 .frame(maxWidth: 200)
                 .help(String(format: model.t(.contextHelp), model.language.pick(en: item.kindName, tr: item.kindNameTR), model.language.pick(en: item.status.name, tr: item.status.nameTR)))
-                .onTapGesture(count: 2) { model.sidebarSelection = .context(item.id) }
-                .onTapGesture { open(item.id) }
+                .onTapGesture {
+                    if NSApp.currentEvent?.clickCount == 2 {
+                        model.sidebarSelection = .context(item.id)
+                    } else {
+                        open(item.id)
+                        onInspect()
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     let hidden = exploration.hiddenCount(item.id, assets: assetsByContext)
                     if hidden > 0 {
@@ -208,7 +284,36 @@ struct GraphView: View {
                 }
                 .accessibilityAddTraits(.isButton)
                 .contextMenu {
+                    Button(model.t(.viewDetails)) {
+                        choose(node)
+                        onInspect()
+                    }
                     Button(model.t(.open)) { model.sidebarSelection = .context(item.id) }
+                }
+
+        case .collection(let item):
+            Label(item.name, systemImage: item.iconSymbol.isEmpty ? IconChoices.setSymbol : item.iconSymbol)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.background), in: Capsule())
+                .overlay(Capsule().strokeBorder(.tint, lineWidth: 1))
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .frame(maxWidth: 200)
+                .onTapGesture {
+                    if NSApp.currentEvent?.clickCount == 2 {
+                        model.sidebarSelection = .collection(item.id)
+                    } else {
+                        choose(node)
+                        onInspect()
+                    }
+                }
+                .contextMenu {
+                    Button(model.t(.viewDetails)) {
+                        choose(node)
+                        onInspect()
+                    }
+                    Button(model.t(.open)) { model.sidebarSelection = .collection(item.id) }
                 }
 
         case .asset(let asset):
@@ -228,12 +333,24 @@ struct GraphView: View {
             .help(asset.isMissing
                   ? String(format: model.t(.assetMissingHelp), asset.path)
                   : String(format: model.t(.assetHelp), asset.path))
-            .onTapGesture(count: 2) { if !asset.isMissing { onOpenAsset(asset) } }
-            .onTapGesture { selectedID = node.id }
+            .onTapGesture {
+                if NSApp.currentEvent?.clickCount == 2 {
+                    if !asset.isMissing { onOpenAsset(asset) }
+                } else {
+                    choose(node)
+                }
+            }
             .contextMenu {
+                Button(model.t(.viewDetails)) {
+                    choose(node)
+                    onInspect()
+                }
                 Button(model.t(.open)) { if !asset.isMissing { onOpenAsset(asset) } }
                     .disabled(asset.isMissing)
-                Button(model.t(.relateFiles)) { relatingAsset = asset.id }
+                Button(model.t(.relateFiles)) {
+                    let fileID = asset.id
+                    DispatchQueue.main.async { relatingAsset = RowTarget(id: fileID) }
+                }
                 Button(model.t(.addToSet)) { addingAsset = asset.id }
                 Button(model.t(.showInFinder)) {
                     NSWorkspace.shared.activateFileViewerSelecting([asset.url])
@@ -385,6 +502,7 @@ private struct Graph {
     enum Content {
         case context(ContextItem)
         case asset(FileNode)
+        case collection(CollectionItem)
     }
 
     struct Node: Identifiable {
@@ -411,9 +529,50 @@ private struct Graph {
         }
         self.nodes = nodes
 
-        edges = links.map {
+        edges = Self.linkEdges(links, language: language) + Self.relationEdges(relations, language: language)
+    }
+
+    init(
+        entries: [BrowseEntry],
+        relations: [ContextEdge],
+        collectionEdges: [CollectionEdge],
+        links: [AssetLink],
+        language: AppLanguage
+    ) {
+        var nodes: [Node] = []
+        var contextIDs = Set<String>()
+        var assetIDs = Set<String>()
+        var setIDs = Set<String>()
+        for entry in entries {
+            switch entry {
+            case .context(let item):
+                contextIDs.insert(item.id)
+                nodes.append(Node(id: "c:\(item.id)", content: .context(item)))
+            case .collection(let item):
+                setIDs.insert(item.id)
+                nodes.append(Node(id: "s:\(item.id)", content: .collection(item)))
+            case .file(let node):
+                assetIDs.insert(node.id)
+                nodes.append(Node(id: "a:\(node.id)", content: .asset(node)))
+            }
+        }
+        self.nodes = nodes
+        let keptLinks = links.filter { contextIDs.contains($0.context.id) && assetIDs.contains($0.asset.id) }
+        let keptRelations = relations.filter { contextIDs.contains($0.sourceID) && contextIDs.contains($0.targetID) }
+        let keptSets = collectionEdges.filter { setIDs.contains($0.sourceID) && setIDs.contains($0.targetID) }
+        edges = Self.linkEdges(keptLinks, language: language) + Self.relationEdges(keptRelations, language: language) + keptSets.map {
+            Edge(id: "s:\($0.id)", sourceID: "s:\($0.sourceID)", targetID: "s:\($0.targetID)", label: language.pick(en: $0.label, tr: $0.labelTR), isRelation: true)
+        }
+    }
+
+    private static func linkEdges(_ links: [AssetLink], language: AppLanguage) -> [Edge] {
+        links.map {
             Edge(id: "l:\($0.id)", sourceID: "a:\($0.asset.id)", targetID: "c:\($0.context.id)", label: language.pick(en: $0.role.name, tr: $0.role.nameTR), isRelation: false)
-        } + relations.map {
+        }
+    }
+
+    private static func relationEdges(_ relations: [ContextEdge], language: AppLanguage) -> [Edge] {
+        relations.map {
             Edge(id: "r:\($0.id)", sourceID: "c:\($0.sourceID)", targetID: "c:\($0.targetID)", label: language.pick(en: $0.label, tr: $0.labelTR), isRelation: true)
         }
     }

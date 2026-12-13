@@ -14,12 +14,29 @@ struct ContexteraApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(model: model)
+                .environmentObject(model.contextState)
+                .environmentObject(model.collectionState)
+                .environmentObject(model.features)
         }
         .defaultSize(width: 1180, height: 780)
+        .windowResizability(.contentMinSize)
 
-        Settings {
-            ManageView(model: model)
+        WindowGroup(id: "definitions") {
+            NavigationStack {
+                ManageView(model: model)
+                    .navigationTitle(model.t(.definitions))
+                    .environmentObject(model.contextState)
+                    .environmentObject(model.collectionState)
+                    .environmentObject(model.features)
+            }
         }
         .defaultSize(width: 900, height: 680)
+        .windowResizability(.contentMinSize)
+
+        Settings {
+            UserSettingsView(model: model)
+        }
+        .defaultSize(width: 520, height: 320)
+        .windowResizability(.contentMinSize)
     }
 }

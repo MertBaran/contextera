@@ -8,13 +8,21 @@ final class RowSource {
     let archiveStates: [String: ArchiveState]
     let sortOrder: [KeyPathComparator<FileRow>]
     let language: AppLanguage
+    let assetRelationLabels: [String: Bilingual]
+    let featureLabels: [String: Bilingual]
 
-    init(index: FileIndex, linksByAsset: [String: [AssetLink]], archiveStates: [String: ArchiveState], sortOrder: [KeyPathComparator<FileRow>], language: AppLanguage) {
+    init(
+        index: FileIndex, linksByAsset: [String: [AssetLink]], archiveStates: [String: ArchiveState],
+        sortOrder: [KeyPathComparator<FileRow>], language: AppLanguage,
+        assetRelationLabels: [String: Bilingual] = [:], featureLabels: [String: Bilingual] = [:]
+    ) {
         self.index = index
         self.linksByAsset = linksByAsset
         self.archiveStates = archiveStates
         self.sortOrder = sortOrder
         self.language = language
+        self.assetRelationLabels = assetRelationLabels
+        self.featureLabels = featureLabels
     }
 
     /// Children of `parentID`, folders first, then by the table's sort order (or Finder order when unsorted).
@@ -58,6 +66,14 @@ struct FileRow: Identifiable, Hashable {
         return links.map { source.language.pick(en: $0.role.name, tr: $0.role.nameTR) }.filter { seen.insert($0).inserted }.joined(separator: ", ")
     }
     var state: ArchiveState { source.archiveStates[node.id] ?? .unlinked }
+    var relationNames: String {
+        let text = source.assetRelationLabels[node.id]?.text(in: source.language) ?? ""
+        return text.isEmpty ? "—" : text
+    }
+    var featureNames: String {
+        let text = source.featureLabels["asset|\(node.id)"]?.text(in: source.language) ?? ""
+        return text.isEmpty ? "—" : text
+    }
     var stateRank: Int {
         switch state {
         case .unlinked: return 0
@@ -79,6 +95,8 @@ struct FileTable<Menu: View>: View {
     }
 
     @ObservedObject var model: AppModel
+    @EnvironmentObject private var contextState: ContextsModel
+    @EnvironmentObject private var features: FeatureCatalog
     let mode: Mode
     @Binding var selection: Set<String>
     @Binding var sortOrder: [KeyPathComparator<FileRow>]
@@ -89,10 +107,12 @@ struct FileTable<Menu: View>: View {
     var body: some View {
         let source = RowSource(
             index: model.index,
-            linksByAsset: model.linksByAsset,
-            archiveStates: model.archiveStates,
+            linksByAsset: contextState.linksByAsset,
+            archiveStates: contextState.archiveStates,
             sortOrder: sortOrder,
-            language: model.language
+            language: model.language,
+            assetRelationLabels: contextState.assetRelationLabels,
+            featureLabels: features.labels
         )
         Group {
             switch mode {
@@ -170,6 +190,14 @@ struct FileTable<Menu: View>: View {
             .width(min: 120, ideal: 300)
             .customizationID("path")
             .defaultVisibility(.hidden)
+            TableColumn(model.t(.relations), value: \FileRow.relationNames) { Text($0.relationNames).foregroundStyle(.secondary).lineLimit(1) }
+                .width(min: 80, ideal: 180)
+                .customizationID("relations")
+                .defaultVisibility(.hidden)
+            TableColumn(model.t(.features), value: \FileRow.featureNames) { Text($0.featureNames).foregroundStyle(.secondary).lineLimit(1) }
+                .width(min: 80, ideal: 180)
+                .customizationID("features")
+                .defaultVisibility(.hidden)
         }
     }
 }

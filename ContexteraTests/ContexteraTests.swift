@@ -567,6 +567,23 @@ final class ContexteraTests: XCTestCase {
         XCTAssertEqual(L10n.missingTranslations, [])
     }
 
+    func test_languageFollowsTheFirstSupportedSystemLanguage() {
+        XCTAssertEqual(AppLanguage.resolve(["tr-TR", "en-US"]), .tr)
+        XCTAssertEqual(AppLanguage.resolve(["en-GB", "tr"]), .en)
+        XCTAssertEqual(AppLanguage.resolve(["de-DE", "tr_TR"]), .tr)
+        XCTAssertEqual(AppLanguage.resolve(["de-DE"]), .en)
+        XCTAssertEqual(AppLanguage.resolve([]), .en)
+        XCTAssertEqual(AppLanguage.definitionLanguages(preferred: ["tr-TR", "en-US"], interface: .tr), [.en])
+        XCTAssertEqual(AppLanguage.definitionLanguages(preferred: ["en", "tr", "de"], interface: .en), [.tr])
+        XCTAssertEqual(AppLanguage.definitionLanguages(preferred: ["tr"], interface: .tr), [])
+        XCTAssertEqual(AppLanguage.definitionLanguages(preferred: ["de", "fr"], interface: .en), [])
+        XCTAssertFalse(AppLanguage.en.hasText(en: "  ", tr: "Sorun"))
+        XCTAssertTrue(AppLanguage.tr.hasText(en: "", tr: "Sorun"))
+        XCTAssertEqual(FeatureValues.filteredNumber("12a.3b"), "12.3")
+        XCTAssertEqual(FeatureValues.filteredNumber("-4,5x"), "-4.5")
+        XCTAssertEqual(FeatureValues.filteredNumber("1.2.3"), "1.23")
+    }
+
     func test_featureTemplate_canBeSelected_onAContext_andRemovedWithIt() async throws {
         let store = try AssetStore(url: nil)
         let templateID = try await store.createFeatureTemplate(name: "Reading", nameTR: "")
@@ -594,6 +611,10 @@ final class ContexteraTests: XCTestCase {
         XCTAssertEqual(assigned.first?.values[shelf.id], "A1")
 
         await assertRejected { try await store.deleteFeatureTemplate(id: templateID) }
+        let places = try await store.featureTemplatePlacements(templateID)
+        XCTAssertEqual(places.map(\.ownerID), [context.id])
+        let fieldPlaces = try await store.featureFieldPlacements(shelf.id)
+        XCTAssertEqual(fieldPlaces.map(\.value), ["A1"])
         try await store.deleteContext(id: context.id)
         let gone = try await store.featureAssignments(.context, context.id)
         XCTAssertTrue(gone.isEmpty)
@@ -628,5 +649,143 @@ final class ContexteraTests: XCTestCase {
         let left = try await store.collections()
         XCTAssertEqual(left.map(\.id), [inner.id])
         XCTAssertNil(left.first?.parentID)
+    }
+
+    func test_backForward_andReveal_restoreTheFolder() async throws {
+        let model = AppModel(
+            scanner: MockScanner(items: [rootItem(), item("Notes", .folder), item("Notes/cpr.pdf")]),
+            store: try AssetStore(url: nil)
+        )
+        await model.addWorkspace(root)
+        let notes = try XCTUnwrap(model.index.byID.values.first { $0.name == "Notes" })
+        let file = try XCTUnwrap(model.index.byID.values.first { $0.name == "cpr.pdf" })
+        model.openFolder(notes.id)
+        XCTAssertTrue(model.canGoBack)
+        model.goBack()
+        XCTAssertNil(model.browseFolderID)
+        XCTAssertTrue(model.canGoForward)
+        model.goForward()
+        XCTAssertEqual(model.browseFolderID, notes.id)
+        model.goBack()
+        await model.revealAsset(file.id)
+        XCTAssertEqual(model.browseFolderID, notes.id)
+        XCTAssertEqual(model.pendingSelection, [file.id])
+    }
+
+    func test_includeContents_keepsAChildsOwnTemplateAndValues_andNewFieldsAppear() async throws {
+        let store = try AssetStore(url: nil)
+        let nodes = try await store.reconcile(root: root, items: [rootItem(), item("Box", .folder), item("Box/page.txt")])
+        let box = try XCTUnwrap(node(nodes, named: "Box"))
+        let page = try XCTUnwrap(node(nodes, named: "page.txt"))
+
+        let ownID = try await store.createFeatureTemplate(name: "Own", nameTR: "")
+        let ownList = try await store.featureTemplates()
+        var own = try XCTUnwrap(ownList.first { $0.id == ownID })
+        let ownField = UUID().uuidString
+        own.fields = [FeatureField(id: ownField, title: "Mark", type: .text)]
+        try await store.saveFeatureTemplate(own)
+        try await store.assignFeatureTemplate(ownID, to: .asset, ownerID: page.id)
+        try await store.setFeatureValues([ownField: "kept"], owner: .asset, ownerID: page.id, templateID: ownID)
+
+        let parentID = try await store.createFeatureTemplate(name: "Parent", nameTR: "")
+        let parentList = try await store.featureTemplates()
+        var parent = try XCTUnwrap(parentList.first { $0.id == parentID })
+        let field = UUID().uuidString
+        parent.fields = [FeatureField(id: field, title: "Shelf", type: .text)]
+        try await store.saveFeatureTemplate(parent)
+        try await store.assignFeatureTemplate(parentID, to: .asset, ownerID: box.id, includesContents: true)
+        try await store.setFeatureValues([field: "A"], owner: .asset, ownerID: box.id, templateID: parentID)
+        try await store.spreadFeatureTemplate(parentID, from: box.id, to: [page.id])
+
+        let pageRows = try await store.featureAssignments(.asset, page.id)
+        XCTAssertEqual(pageRows.first { $0.templateID == ownID }?.values[ownField], "kept")
+        XCTAssertEqual(pageRows.first { $0.templateID == parentID }?.values[field], "A")
+
+        try await store.setFeatureValues([field: "child"], owner: .asset, ownerID: page.id, templateID: parentID)
+        try await store.setFeatureValues([field: "parent-again"], owner: .asset, ownerID: box.id, templateID: parentID)
+        try await store.spreadFeatureTemplate(parentID, from: box.id, to: [page.id])
+        let again = try await store.featureAssignments(.asset, page.id)
+        XCTAssertEqual(again.first { $0.templateID == parentID }?.values[field], "child")
+
+        let extra = UUID().uuidString
+        parent.fields.append(FeatureField(id: extra, title: "Note", type: .text))
+        try await store.saveFeatureTemplate(parent)
+        let updatedList = try await store.featureTemplates()
+        let updated = try XCTUnwrap(updatedList.first { $0.id == parentID })
+        XCTAssertEqual(updated.fields.map(\.title), ["Shelf", "Note"])
+        try await store.setFeatureValues([extra: "fresh"], owner: .asset, ownerID: box.id, templateID: parentID)
+        try await store.spreadFeatureTemplate(parentID, from: box.id, to: [page.id])
+        let withNew = try await store.featureAssignments(.asset, page.id)
+        XCTAssertEqual(withNew.first { $0.templateID == parentID }?.values[extra], "fresh")
+        XCTAssertEqual(withNew.first { $0.templateID == parentID }?.values[field], "child")
+        XCTAssertEqual(withNew.first { $0.templateID == parentID }?.includesContents, false)
+        let boxRows = try await store.featureAssignments(.asset, box.id)
+        XCTAssertEqual(boxRows.first { $0.templateID == parentID }?.includesContents, true)
+
+        try await store.setFeatureIncludesContents(false, owner: .asset, ownerID: box.id)
+        let cleared = try await store.featureAssignments(.asset, box.id)
+        XCTAssertEqual(cleared.first?.includesContents, false)
+        let still = try await store.featureAssignments(.asset, page.id)
+        XCTAssertEqual(Set(still.map(\.templateID)), Set([ownID, parentID]))
+    }
+
+    func test_searchAssets_staysInsideWorkspaces_andCanUseASetOrContext() async throws {
+        let store = try AssetStore(url: nil)
+        let nodes = try await store.reconcile(root: root, items: [rootItem(), item("cpr.pdf"), item("notes.txt")])
+        let file = try XCTUnwrap(node(nodes, named: "cpr.pdf"))
+        let other = try XCTUnwrap(node(nodes, named: "notes.txt"))
+        let found = try await store.searchAssets(name: "cpr", roots: [root.path], collectionID: nil, contextID: nil, excluding: nil)
+        XCTAssertEqual(found.map(\.id), [file.id])
+        let outside = try await store.searchAssets(name: "cpr", roots: ["/private/tmp/elsewhere"], collectionID: nil, contextID: nil, excluding: nil)
+        XCTAssertTrue(outside.isEmpty)
+
+        let set = try await store.createCollection(name: "Shelf", description: "", parentID: nil)
+        try await store.addCollectionMembers(collectionID: set.id, contexts: [], assets: [other.id])
+        let inSet = try await store.searchAssets(name: "", roots: [], collectionID: set.id, contextID: nil, excluding: nil)
+        XCTAssertEqual(inSet.map(\.id), [other.id])
+
+        let context = try await store.createContext(kindID: "kind.problem", title: "Reading")
+        try await store.link(assetIDs: [file.id], to: context.id, role: "role.source")
+        let inContext = try await store.searchAssets(name: "cpr", roots: [], collectionID: nil, contextID: context.id, excluding: nil)
+        XCTAssertEqual(inContext.map(\.id), [file.id])
+
+        try await store.relateAssets(file.id, typeID: "rel.relatedTo", other.id, note: "see chapter")
+        let relations = try await store.assetRelations(of: file.id)
+        XCTAssertEqual(relations.first?.note, "see chapter")
+        let inverse = try await store.assetRelations(of: other.id)
+        XCTAssertEqual(inverse.first?.note, "see chapter")
+    }
+
+    func test_relateAssets_bumpsRevision_soTheInspectorRefetches() async throws {
+        let store = try AssetStore(url: nil)
+        let nodes = try await store.reconcile(root: root, items: [rootItem(), item("cpr.pdf"), item("notes.txt")])
+        let file = try XCTUnwrap(node(nodes, named: "cpr.pdf"))
+        let other = try XCTUnwrap(node(nodes, named: "notes.txt"))
+        let contexts = ContextsModel(store: store)
+        let before = contexts.revision
+        await contexts.relateAssets(file.id, typeID: "rel.relatedTo", to: other.id, note: "see chapter")
+        XCTAssertEqual(contexts.revision, before + 1)
+        let relations = try await store.assetRelations(of: file.id)
+        XCTAssertEqual(relations.first?.note, "see chapter")
+    }
+
+    func test_schemaMigration_keepsExistingRows() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("contextera-\(UUID().uuidString).sqlite")
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-wal"))
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + "-shm"))
+        }
+        do {
+            let store = try AssetStore(url: url)
+            _ = try await store.reconcile(root: root, items: [rootItem(), item("kept.pdf", fileID: "v:kept")])
+            let version = try await store.schemaVersion()
+            XCTAssertEqual(version, 7)
+        }
+        let again = try AssetStore(url: url)
+        let reopened = try await again.schemaVersion()
+        XCTAssertEqual(reopened, 7)
+        let kept = try await again.assets(under: root)
+        XCTAssertTrue(kept.contains { $0.name == "kept.pdf" })
     }
 }

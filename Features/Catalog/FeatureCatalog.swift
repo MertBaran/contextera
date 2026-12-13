@@ -5,8 +5,10 @@ import Foundation
 /// Values are loaded for the owner on screen, not for every file.
 final class FeatureCatalog: ObservableObject {
     @Published private(set) var templates: [FeatureTemplate] = []
-    /// Tells `AppModel` that a template changed, so open editors can reload.
-    var onChanged: (@MainActor () -> Void)?
+    /// Template names per owner, keyed `ownerType|id`.
+    @Published private(set) var labels: [String: Bilingual] = [:]
+    /// Bumped when templates or their values change, so an open editor can reload that owner.
+    @Published private(set) var revision = 0
     var report: ((String) -> Void)?
 
     private let store: AssetStore
@@ -17,8 +19,11 @@ final class FeatureCatalog: ObservableObject {
 
     @MainActor
     func reload() async {
-        do { templates = try await store.featureTemplates() }
-        catch { report?(String(describing: error)) }
+        do {
+            templates = try await store.featureTemplates()
+            labels = try await store.featureLabels()
+            revision += 1
+        } catch { report?(String(describing: error)) }
     }
 
     @MainActor
@@ -35,8 +40,23 @@ final class FeatureCatalog: ObservableObject {
     }
 
     @MainActor
-    func delete(_ id: String) async {
-        await run { try await store.deleteFeatureTemplate(id: id) }
+    func delete(_ id: String, removeUses: Bool = false) async {
+        await run { try await store.deleteFeatureTemplate(id: id, removeUses: removeUses) }
+    }
+
+    @MainActor
+    func deleteField(_ id: String) async {
+        await run { try await store.deleteFeatureField(id: id) }
+    }
+
+    @MainActor
+    func templatePlacements(_ id: String) async -> [FeaturePlacement] {
+        (try? await store.featureTemplatePlacements(id)) ?? []
+    }
+
+    @MainActor
+    func fieldPlacements(_ id: String) async -> [FeaturePlacement] {
+        (try? await store.featureFieldPlacements(id)) ?? []
     }
 
     @MainActor
@@ -49,8 +69,18 @@ final class FeatureCatalog: ObservableObject {
     }
 
     @MainActor
-    func assign(_ templateID: String, to owner: FeatureOwner, ownerID: String) async {
-        await run { try await store.assignFeatureTemplate(templateID, to: owner, ownerID: ownerID) }
+    func assign(_ templateID: String, to owner: FeatureOwner, ownerID: String, includesContents: Bool = false) async {
+        await run { try await store.assignFeatureTemplate(templateID, to: owner, ownerID: ownerID, includesContents: includesContents) }
+    }
+
+    func setIncludesContents(_ on: Bool, owner: FeatureOwner, ownerID: String) async {
+        await run { try await store.setFeatureIncludesContents(on, owner: owner, ownerID: ownerID) }
+    }
+
+    /// Adds the template to each target. A target's own templates and filled values are left as they are.
+    func spread(_ templateID: String, from sourceID: String, to targets: [String]) async {
+        guard !targets.isEmpty else { return }
+        await run { try await store.spreadFeatureTemplate(templateID, from: sourceID, to: targets) }
     }
 
     @MainActor
@@ -68,7 +98,8 @@ final class FeatureCatalog: ObservableObject {
         do {
             try await body()
             templates = try await store.featureTemplates()
-            onChanged?()
+            labels = try await store.featureLabels()
+            revision += 1
         } catch {
             report?(String(describing: error))
         }

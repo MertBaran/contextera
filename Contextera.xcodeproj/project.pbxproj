@@ -28,6 +28,9 @@
 		18A9FA1F2F00000100341994 /* FormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA1E2F00000100341994 /* FormView.swift */; };
 		18A9FA212F00000100341994 /* AssetStore+Collections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA202F00000100341994 /* AssetStore+Collections.swift */; };
 		18A9FA232F00000100341994 /* StructureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA222F00000100341994 /* StructureViews.swift */; };
+		18A9FA252F00000100341994 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA242F00000100341994 /* Components.swift */; };
+		18A9FA362F00000100341994 /* ContextsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA352F00000100341994 /* ContextsModel.swift */; };
+		18A9FA382F00000100341994 /* CollectionsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA372F00000100341994 /* CollectionsModel.swift */; };
 		18A9FA112F00000100341994 /* FileTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A9FA102F00000100341994 /* FileTable.swift */; };
 /* End PBXBuildFile section */
 
@@ -73,6 +76,9 @@
 		18A9FA1E2F00000100341994 /* FormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormView.swift; sourceTree = "<group>"; };
 		18A9FA202F00000100341994 /* AssetStore+Collections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AssetStore+Collections.swift"; sourceTree = "<group>"; };
 		18A9FA222F00000100341994 /* StructureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureViews.swift; sourceTree = "<group>"; };
+		18A9FA242F00000100341994 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		18A9FA352F00000100341994 /* ContextsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextsModel.swift; sourceTree = "<group>"; };
+		18A9FA372F00000100341994 /* CollectionsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionsModel.swift; sourceTree = "<group>"; };
 		18A9FA102F00000100341994 /* FileTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTable.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -198,6 +204,7 @@
 			isa = PBXGroup;
 			children = (
 				18A9FA022F00000100341994 /* AssetStore+Contexts.swift */,
+				18A9FA352F00000100341994 /* ContextsModel.swift */,
 				18A9FA042F00000100341994 /* ContextViews.swift */,
 			);
 			path = Contexts;
@@ -207,6 +214,7 @@
 			isa = PBXGroup;
 			children = (
 				18A9FA202F00000100341994 /* AssetStore+Collections.swift */,
+				18A9FA372F00000100341994 /* CollectionsModel.swift */,
 				18A9FA222F00000100341994 /* StructureViews.swift */,
 			);
 			path = Collections;
@@ -243,6 +251,7 @@
 			isa = PBXGroup;
 			children = (
 				18A9FA0E2F00000100341994 /* Theme.swift */,
+				18A9FA242F00000100341994 /* Components.swift */,
 				18A9FA142F00000100341994 /* L10n.swift */,
 			);
 			path = DesignSystem;
@@ -388,6 +397,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				tr,
 				Base,
 			);
 			mainGroup = 18A9F9AB2EEEDB0400341994;
@@ -455,6 +465,9 @@
 				18A9FA1F2F00000100341994 /* FormView.swift in Sources */,
 				18A9FA212F00000100341994 /* AssetStore+Collections.swift in Sources */,
 				18A9FA232F00000100341994 /* StructureViews.swift in Sources */,
+				18A9FA252F00000100341994 /* Components.swift in Sources */,
+				18A9FA362F00000100341994 /* ContextsModel.swift in Sources */,
+				18A9FA382F00000100341994 /* CollectionsModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -617,6 +630,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AppInfo.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -642,6 +656,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AppInfo.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

@@ -106,7 +106,7 @@ struct ItemIconView: View {
     var image: Data? = nil
     var color: String = ContextKind.defaultColor
     var size: CGFloat = 18
-    var fallback: String = "square.stack"
+    var fallback: String = IconChoices.setSymbol
 
     var body: some View {
         if let image, let nsImage = NSImage(data: image) {
@@ -144,6 +144,43 @@ struct FileIcon: View {
 
 /// Pill-shaped switcher; the selected segment carries a sliding highlight so the current choice is
 /// unmistakable at a glance.
+enum CardMetrics {
+    static let width: CGFloat = 300
+    static let height: CGFloat = 92
+    static var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: width, maximum: width), spacing: 10)]
+    }
+}
+
+struct SheetActions: View {
+    let cancelTitle: String
+    let confirmTitle: String
+    var confirmDisabled = false
+    /// Return confirms. Turn this off when Return must stay in a search field.
+    var confirmsOnReturn = true
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(cancelTitle, action: onCancel)
+            Spacer()
+            confirm
+        }
+    }
+
+    @ViewBuilder
+    private var confirm: some View {
+        let button = Button(confirmTitle, action: onConfirm)
+            .disabled(confirmDisabled)
+        if confirmsOnReturn {
+            button.keyboardShortcut(.defaultAction)
+        } else {
+            button
+        }
+    }
+}
+
 struct PillSwitcher<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
@@ -159,6 +196,8 @@ struct PillSwitcher<Value: Hashable>: View {
                 } label: {
                     label(option)
                         .labelStyle(.titleAndIcon)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .font(.callout.weight(isSelected ? .semibold : .regular))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
@@ -180,6 +219,7 @@ struct PillSwitcher<Value: Hashable>: View {
         .padding(3)
         .background(Theme.raised, in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.hairline))
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
