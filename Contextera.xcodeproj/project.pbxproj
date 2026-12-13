@@ -122,8 +122,11 @@
 		18A9F9AB2EEEDB0400341994 = {
 			isa = PBXGroup;
 			children = (
-				18A9F9E02EEEE07F00341994 /* UI */,
+				18A9FA262F00000100341994 /* App */,
+				18A9FA282F00000100341994 /* Features */,
 				18A9F9DF2EEEE07400341994 /* Core */,
+				18A9FA2F2F00000100341994 /* DesignSystem */,
+				18A9FA302F00000100341994 /* Platform */,
 				18A9F9B62EEEDB0400341994 /* Contextera */,
 				18A9F9C52EEEDB0600341994 /* ContexteraTests */,
 				18A9F9CF2EEEDB0600341994 /* ContexteraUITests */,
@@ -144,45 +147,146 @@
 		18A9F9DF2EEEE07400341994 /* Core */ = {
 			isa = PBXGroup;
 			children = (
-				18A9F9E62EEEE22000341994 /* Mocks */,
-				18A9F9E32EEEE0CC00341994 /* AppModel.swift */,
-				18A9F9E22EEEE0B400341994 /* FolderScanner.swift */,
-				18A9F9E12EEEE08E00341994 /* Domain.swift */,
-				18A9FA002F00000100341994 /* AssetStore.swift */,
-				18A9FA022F00000100341994 /* AssetStore+Contexts.swift */,
-				18A9FA0C2F00000100341994 /* AssetStore+Workspaces.swift */,
-				18A9FA0A2F00000100341994 /* FileWatcher.swift */,
-				18A9FA122F00000100341994 /* WorkspaceEngine.swift */,
-				18A9FA162F00000100341994 /* FeatureModel.swift */,
-				18A9FA182F00000100341994 /* AssetStore+Features.swift */,
-				18A9FA1A2F00000100341994 /* FeatureCatalog.swift */,
-				18A9FA202F00000100341994 /* AssetStore+Collections.swift */,
+				18A9FA332F00000100341994 /* Domain */,
+				18A9FA342F00000100341994 /* Persistence */,
 			);
 			path = Core;
 			sourceTree = "<group>";
 		};
-		18A9F9E02EEEE07F00341994 /* UI */ = {
+		18A9FA262F00000100341994 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				18A9F9E42EEEE1DA00341994 /* ContentView.swift */,
-				18A9FA042F00000100341994 /* ContextViews.swift */,
-				18A9FA062F00000100341994 /* ManageViews.swift */,
-				18A9FA082F00000100341994 /* GraphView.swift */,
-				18A9FA0E2F00000100341994 /* Theme.swift */,
-				18A9FA142F00000100341994 /* L10n.swift */,
-				18A9FA1C2F00000100341994 /* FeatureViews.swift */,
-				18A9FA102F00000100341994 /* FileTable.swift */,
-				18A9FA1E2F00000100341994 /* FormView.swift */,
-				18A9FA222F00000100341994 /* StructureViews.swift */,
+				18A9FA272F00000100341994 /* State */,
 			);
-			path = UI;
+			path = App;
 			sourceTree = "<group>";
 		};
-		18A9F9E62EEEE22000341994 /* Mocks */ = {
+		18A9FA272F00000100341994 /* State */ = {
 			isa = PBXGroup;
 			children = (
+				18A9F9E32EEEE0CC00341994 /* AppModel.swift */,
 			);
-			path = Mocks;
+			path = State;
+			sourceTree = "<group>";
+		};
+		18A9FA282F00000100341994 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA292F00000100341994 /* Workspace */,
+				18A9FA2A2F00000100341994 /* Contexts */,
+				18A9FA2B2F00000100341994 /* Collections */,
+				18A9FA2C2F00000100341994 /* Catalog */,
+				18A9FA2D2F00000100341994 /* Graph */,
+				18A9FA2E2F00000100341994 /* Definitions */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		18A9FA292F00000100341994 /* Workspace */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA122F00000100341994 /* WorkspaceEngine.swift */,
+				18A9FA0C2F00000100341994 /* AssetStore+Workspaces.swift */,
+				18A9F9E42EEEE1DA00341994 /* ContentView.swift */,
+				18A9FA102F00000100341994 /* FileTable.swift */,
+				18A9FA1E2F00000100341994 /* FormView.swift */,
+			);
+			path = Workspace;
+			sourceTree = "<group>";
+		};
+		18A9FA2A2F00000100341994 /* Contexts */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA022F00000100341994 /* AssetStore+Contexts.swift */,
+				18A9FA042F00000100341994 /* ContextViews.swift */,
+			);
+			path = Contexts;
+			sourceTree = "<group>";
+		};
+		18A9FA2B2F00000100341994 /* Collections */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA202F00000100341994 /* AssetStore+Collections.swift */,
+				18A9FA222F00000100341994 /* StructureViews.swift */,
+			);
+			path = Collections;
+			sourceTree = "<group>";
+		};
+		18A9FA2C2F00000100341994 /* Catalog */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA162F00000100341994 /* FeatureModel.swift */,
+				18A9FA1A2F00000100341994 /* FeatureCatalog.swift */,
+				18A9FA182F00000100341994 /* AssetStore+Features.swift */,
+				18A9FA1C2F00000100341994 /* FeatureViews.swift */,
+			);
+			path = Catalog;
+			sourceTree = "<group>";
+		};
+		18A9FA2D2F00000100341994 /* Graph */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA082F00000100341994 /* GraphView.swift */,
+			);
+			path = Graph;
+			sourceTree = "<group>";
+		};
+		18A9FA2E2F00000100341994 /* Definitions */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA062F00000100341994 /* ManageViews.swift */,
+			);
+			path = Definitions;
+			sourceTree = "<group>";
+		};
+		18A9FA2F2F00000100341994 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA0E2F00000100341994 /* Theme.swift */,
+				18A9FA142F00000100341994 /* L10n.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		18A9FA302F00000100341994 /* Platform */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA312F00000100341994 /* macOS */,
+			);
+			path = Platform;
+			sourceTree = "<group>";
+		};
+		18A9FA312F00000100341994 /* macOS */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA322F00000100341994 /* FileSystem */,
+			);
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		18A9FA322F00000100341994 /* FileSystem */ = {
+			isa = PBXGroup;
+			children = (
+				18A9F9E22EEEE0B400341994 /* FolderScanner.swift */,
+				18A9FA0A2F00000100341994 /* FileWatcher.swift */,
+			);
+			path = FileSystem;
+			sourceTree = "<group>";
+		};
+		18A9FA332F00000100341994 /* Domain */ = {
+			isa = PBXGroup;
+			children = (
+				18A9F9E12EEEE08E00341994 /* Domain.swift */,
+			);
+			path = Domain;
+			sourceTree = "<group>";
+		};
+		18A9FA342F00000100341994 /* Persistence */ = {
+			isa = PBXGroup;
+			children = (
+				18A9FA002F00000100341994 /* AssetStore.swift */,
+			);
+			path = Persistence;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
