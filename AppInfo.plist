@@ -7,5 +7,9 @@
 		<string>en</string>
 		<string>tr</string>
 	</array>
+	<key>CFBundleName</key>
+	<string>contextera</string>
+	<key>CFBundleDisplayName</key>
+	<string>contextera</string>
 </dict>
 </plist>
