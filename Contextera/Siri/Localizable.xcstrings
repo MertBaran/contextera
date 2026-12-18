@@ -1,0 +1,166 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Add an item to a set in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde sete ekle" } }
+      }
+    },
+    "Add to Set" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Sete Ekle" } }
+      }
+    },
+    "Context" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bağlam" } }
+      }
+    },
+    "Context Kind" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bağlam Türü" } }
+      }
+    },
+    "Create a context in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde bağlam oluştur" } }
+      }
+    },
+    "Create a set in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde set oluştur" } }
+      }
+    },
+    "Create Context" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bağlam Oluştur" } }
+      }
+    },
+    "Create Set" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Set Oluştur" } }
+      }
+    },
+    "File" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Dosya" } }
+      }
+    },
+    "Find a file in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde dosya bul" } }
+      }
+    },
+    "Find File" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Dosya Bul" } }
+      }
+    },
+    "Link a file in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde dosyayı bağlama bağla" } }
+      }
+    },
+    "Link File to Context" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Dosyayı Bağlama Bağla" } }
+      }
+    },
+    "Open a context in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde bağlam aç" } }
+      }
+    },
+    "Open a file in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde dosya aç" } }
+      }
+    },
+    "Open a set in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde set aç" } }
+      }
+    },
+    "Open a workspace in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde çalışma alanı aç" } }
+      }
+    },
+    "Open Context" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bağlamı Aç" } }
+      }
+    },
+    "Open File" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Dosyayı Aç" } }
+      }
+    },
+    "Open Set" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Seti Aç" } }
+      }
+    },
+    "Open Workspace" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Çalışma Alanını Aç" } }
+      }
+    },
+    "Role" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Rol" } }
+      }
+    },
+    "Set" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Set" } }
+      }
+    },
+    "Switch the view in ${applicationName}" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} görünümünü değiştir" } }
+      }
+    },
+    "Switch View" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Görünümü Değiştir" } }
+      }
+    },
+    "View" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Görünüm" } }
+      }
+    },
+    "Workspace" : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Çalışma Alanı" } }
+      }
+    },
+    "A name is required." : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bir ad gerekli." } }
+      }
+    },
+    "No context kind is available." : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Kullanılabilir bağlam türü yok." } }
+      }
+    },
+    "No role is available." : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Kullanılabilir rol yok." } }
+      }
+    },
+    "That item is no longer in contextera." : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "Bu öğe artık contextera'da yok." } }
+      }
+    },
+    "contextera is not ready yet." : {
+      "localizations" : {
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "contextera henüz hazır değil." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

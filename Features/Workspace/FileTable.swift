@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 /// Everything a row needs besides its node, shared by every row of one render. Lookups are dictionary
@@ -127,6 +128,9 @@ struct FileTable<Menu: View>: View {
             }
         }
         .nativeSelectionAppearance(selection: selection)
+        .appEntityIdentifier(forSelectionType: String.self) { id in
+            EntityIdentifier(for: AssetEntity.self, identifier: id)
+        }
         .contextMenu(forSelectionType: String.self, menu: menu, primaryAction: onPrimary)
         .scrollContentBackground(.hidden)
         .alternatingRowBackgrounds(.disabled)

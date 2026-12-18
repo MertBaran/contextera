@@ -41,6 +41,8 @@ final class AppModel: ObservableObject {
     let collectionState: CollectionsModel
     let mutationFeedback = MutationFeedback()
     private var started = false
+    /// The load started by the first `start()` call. Later callers wait for this same load.
+    private var startTask: Task<Void, Never>?
     /// Set once the user, or a saved choice, picks a language. System changes no longer replace it.
     private var languagePinned = false
 
@@ -75,6 +77,9 @@ final class AppModel: ObservableObject {
             }
             .store(in: &cancellables)
     }
+
+    /// The model the window and Siri share. Created once, before either of them starts.
+    static let launchModel = AppModel()
 
     /// Uses the on-disk store, falling back to an in-memory one so the app still runs.
     /// `--uitest` opens memory only, so UI tests never touch the library on disk.
@@ -111,8 +116,22 @@ final class AppModel: ObservableObject {
     // MARK: - Lifecycle
 
     /// Shows what the store already knows right away, then brings every workspace up to date in the background.
+    /// A second caller, such as Siri arriving while the window is still loading, waits until that load finishes.
     @MainActor
     func start() async {
+        if let startTask {
+            await startTask.value
+            return
+        }
+        let task = Task { @MainActor in
+            await self.loadLibrary()
+        }
+        startTask = task
+        await task.value
+    }
+
+    @MainActor
+    private func loadLibrary() async {
         guard !started else { return }
         started = true
         await loadLanguage()
@@ -209,6 +228,15 @@ final class AppModel: ObservableObject {
     func goForward() {
         guard trailIndex + 1 < trail.count else { return }
         moveHistory(to: trailIndex + 1)
+    }
+
+    /// One stored file or folder, for a caller that already has its id.
+    func storedAsset(_ id: String) async -> FileNode? {
+        do { return try await store.asset(id: id) }
+        catch {
+            actionError = String(describing: error)
+            return nil
+        }
     }
 
     /// Opens the workspace and folder that contain this item, and selects it there.

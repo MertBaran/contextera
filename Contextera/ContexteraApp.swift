@@ -11,7 +11,11 @@ import SwiftUI
 @main
 struct ContexteraApp: App {
     @NSApplicationDelegateAdaptor(ContexteraApplicationDelegate.self) private var appDelegate
-    @StateObject private var model = AppModel()
+    @ObservedObject private var model = AppModel.launchModel
+
+    init() {
+        IntentRuntime.shared.attach(AppModel.launchModel)
+    }
 
     var body: some Scene {
         WindowGroup {

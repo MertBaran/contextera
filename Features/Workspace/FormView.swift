@@ -28,6 +28,7 @@ struct FormView<Menu: View>: View {
             LazyVGrid(columns: CardMetrics.columns, spacing: 10) {
                 ForEach(rows) { row in
                     FormCard(row: row, language: model.language, isSelected: selection.contains(row.id))
+                        .siriEntity(AssetEntity.self, id: row.id)
                         .onTapGesture {
                             if NSApp.currentEvent?.clickCount == 2 { onPrimary([row.id]) } else { pick(row.id) }
                         }

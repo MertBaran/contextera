@@ -322,6 +322,7 @@ struct StructureBrowser: View {
             if case .file = entry {} else { showingInfo = true }
         }
         .accessibilityAction(named: Text(model.t(.open))) { open(entry) }
+        .siriBrowseEntry(entry)
     }
 
     @ViewBuilder

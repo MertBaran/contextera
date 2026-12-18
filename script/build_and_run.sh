@@ -5,7 +5,7 @@ MODE="${1:-run}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="contextera"
 BUILD_DIR="${CONTEXTERA_BUILD_DIR:-/tmp/contextera-materials-build}"
-APP_BUNDLE="$BUILD_DIR/Build/Products/Debug/$APP_NAME.app"
+APP_BUNDLE="/Applications/$APP_NAME.app"
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
 case "$MODE" in
@@ -22,7 +22,7 @@ fi
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 xcodebuild -quiet -project "$ROOT_DIR/Contextera.xcodeproj" -scheme Contextera \
   -configuration Debug -destination 'platform=macOS' -derivedDataPath "$BUILD_DIR" \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
+  CODE_SIGNING_ALLOWED=YES build
 
 case "$MODE" in
   --debug) lldb -- "$APP_BINARY" ;;

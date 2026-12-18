@@ -62,7 +62,10 @@ struct ContentView: View {
         } message: {
             Text(model.say(model.actionError ?? ""))
         }
-        .task { await model.start() }
+        .task {
+            await model.start()
+            await IntentRuntime.shared.refreshIndex()
+        }
         .background(FocusResign())
         .overlay(alignment: .bottom) {
             MutationFeedbackToast(feedback: model.mutationFeedback, language: model.language)
@@ -169,6 +172,7 @@ private struct Sidebar: View {
                         error: model.workspaceErrors[workspace.id],
                         language: model.language
                     )
+                    .siriEntity(WorkspaceEntity.self, id: workspace.id)
                     .tag(SidebarSelection.workspace(workspace.id))
                     .contextMenu {
                         Button(model.t(.rescan)) { Task { await model.rescan(workspace.id) } }
@@ -330,18 +334,21 @@ private struct Sidebar: View {
     @ViewBuilder
     private func structureRow(_ branch: StructureBranch) -> some View {
         switch branch.kind {
-        case .collection:
+        case .collection(let id):
             HStack(spacing: 8) {
                 ItemIconView(symbol: branch.symbol, image: branch.iconImage, size: 18)
                 Text(branch.title).lineLimit(1)
             }
-        case .context:
+            .siriEntity(CollectionEntity.self, id: id)
+        case .context(let id):
             HStack(spacing: 8) {
                 ItemIconView(symbol: branch.symbol, image: branch.iconImage, color: branch.color ?? ContextKind.defaultColor, size: 18)
                 Text(branch.title).font(Theme.idea(13.5)).lineLimit(1)
             }
-        case .asset:
+            .siriEntity(ContextEntity.self, id: id)
+        case .asset(let id):
             EmptyView()
+                .siriEntity(AssetEntity.self, id: id)
         }
     }
 
