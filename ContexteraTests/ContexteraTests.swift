@@ -756,6 +756,45 @@ final class ContexteraTests: XCTestCase {
         XCTAssertEqual(inverse.first?.note, "see chapter")
     }
 
+    func test_searchAndTitles_treatSQLTextAsPlainValues() async throws {
+        let store = try AssetStore(url: nil)
+        let nodes = try await store.reconcile(root: root, items: [rootItem(), item("cpr.pdf"), item("notes.txt")])
+        let file = try XCTUnwrap(node(nodes, named: "cpr.pdf"))
+
+        let injection = try await store.searchAssets(
+            name: "%' OR 1=1 --",
+            roots: [root.path],
+            collectionID: nil,
+            contextID: nil,
+            excluding: nil
+        )
+        XCTAssertTrue(injection.isEmpty)
+
+        let wildcard = try await store.searchAssets(
+            name: "%",
+            roots: [root.path],
+            collectionID: nil,
+            contextID: nil,
+            excluding: nil
+        )
+        XCTAssertTrue(wildcard.isEmpty)
+
+        let title = "Reading'); DROP TABLE context; --"
+        let created = try await store.createContext(kindID: "kind.problem", title: title)
+        let contexts = try await store.contexts()
+        XCTAssertEqual(contexts.map(\.title), [title])
+        XCTAssertEqual(created.title, title)
+
+        let stillThere = try await store.searchAssets(
+            name: "cpr",
+            roots: [root.path],
+            collectionID: nil,
+            contextID: nil,
+            excluding: nil
+        )
+        XCTAssertEqual(stillThere.map(\.id), [file.id])
+    }
+
     func test_relateAssets_bumpsRevision_soTheInspectorRefetches() async throws {
         let store = try AssetStore(url: nil)
         let nodes = try await store.reconcile(root: root, items: [rootItem(), item("cpr.pdf"), item("notes.txt")])
