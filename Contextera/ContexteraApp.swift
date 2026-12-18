@@ -8,7 +8,6 @@
 import AppKit
 import SwiftUI
 
-@main
 struct ContexteraApp: App {
     @NSApplicationDelegateAdaptor(ContexteraApplicationDelegate.self) private var appDelegate
     @ObservedObject private var model = AppModel.launchModel
